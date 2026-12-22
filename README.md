@@ -55,7 +55,7 @@ few minutes in all:
 tools/prove.sh small 1
 ```
 
-Then the real one. The proof builds in about 2 minutes. The run takes about 9 and needs 512 MiB:
+Then the real one. The proof builds in about 2 minutes. The run takes 9 to 10 and needs 512 MiB:
 
 ```sh
 tools/prove.sh t7full norun

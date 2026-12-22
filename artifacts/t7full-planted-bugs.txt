@@ -1,0 +1,148 @@
+unchanged: exit 0
+
+shortcut 1, code: the drop that is answered as a win is the other player's winning drop
+  REFUSED (exit 1)
+  error: as printed, the two types first differ where one has `known.args.cur` (expected), right after `threat`, and the other has `(bit_xor known.args.cur known.
+  error: `solve` has goals that its tactic doesn't prove
+  goal loop-k-preserved, line 222 : solve.loop-k { this-call = this-call; args = args; table = args.table; cur = args.cur; mask = args.mask; empty = args.empty; a
+
+shortcut 1, code: a winning drop is answered as a draw
+  REFUSED (exit 1)
+  error: as printed, the two types differ only where one has `1` (expected), right after `Within (status (outcome 6 board p)) known.args.alpha known.args.beta`, a
+
+shortcut 1, code: `wins` takes three in a column for four
+  REFUSED (exit 1)
+  error: `alignment` has goals that its tactic doesn't prove
+  goal returns-then-v-ne0, line 61 : ⟦result ≡ bits.four_in pos⟧ where pos = args.pos, result = true
+  goal returns, line 75 : ⟦result ≡ bits.four_in pos⟧ where pos = args.pos, result = not (eqb (bit_and d2.result (d2.result / (2 ^ 16))) 0)
+
+shortcut 2, code: one winning drop of the other player is already answered as a loss
+  REFUSED (exit 1)
+  error: module `Rattle.t7full.crate.needs` has no `solve-returns-then-nthreat-ge2-clause-unnamed-3-goal` that can be named from here (did you mean `solve-returns
+  error: record `Rattle.t7full.crate.needs.solve-known-39` has no field `if-nthreat-ge2` (did you mean `if-nthreat-ge1`?)
+  error: `solve` has goals that its tactic doesn't prove
+  goal returns-then-nthreat-ge1-clause-unnamed-3, line 234 : ⟦(board : rules.Board) (player : rules.Player) → bits.Shows cur mask board player → facts.Within (rul
+
+shortcut 2, code: the count goes to two at the first winning drop
+  REFUSED (exit 1)
+  error: `solve` has goals that its tactic doesn't prove
+  goal loop-k-preserved, line 222 : solve.loop-k { this-call = this-call; args = args; table = args.table; cur = args.cur; mask = args.mask; empty = args.empty; a
+
+shortcut 3, code: with one winning drop of the other player, the column that blocks it is the one left out
+  REFUSED (exit 1)
+  error: expected type `known.loop-j.j ≢ known.loop-k.only`, but this has type `Equal {𝓁} (Natural {𝓁}) known.loop-j.j known.loop-k.only`
+
+shortcut 3, code: columns are left out as if there were a winning drop to block when there is none
+  REFUSED (exit 1)
+  error: `record {if-wins-then-m-ne0 : record {is : Equal {𝓁} Bool room.wins-then-m-ne0.result false}; if-nthreat-le1 : record {any : Bool; skip : ℕ; branch : Eit
+
+shortcut 4, code: the cell above is tested for the mover's four, not the other player's
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `bit_xor known.args.cur known.args.mask` (expected) and the other has `known.args.cur
+
+shortcut 4, code: the cell tested is the landing cell, not the one above it
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `bit_or known.args.mask known.drop_cell-m.result` (expected) and the other has `known
+
+shortcut 5, code: with every drop losing at once the answer is a draw
+  REFUSED (exit 1)
+  error: as printed, the two types differ only where one has `1` (expected), right after `Within (status (outcome 6 board p)) known.args.alpha known.args.beta`, a
+
+shortcut 5, code: `any` starts as true, so a position with no drop left that does not lose goes on
+  REFUSED (exit 1)
+  error: as printed, the two types differ only where one has `true` (expected), right after `Marks known.args.cur known.args.mask known.loop-k.nthreat known.loop-
+
+shortcut 6, code: three empty cells are answered as a draw
+  REFUSED (exit 1)
+  error: module `Rattle.t7full.crate.needs` has no `solve-returns-then-empty-le2-clause-unnamed-3-goal` that can be named from here (did you mean `solve-returns-t
+  error: `solve` has goals that its tactic doesn't prove
+  goal returns-then-empty-le3-clause-unnamed-3, line 266 : ⟦(board : rules.Board) (player : rules.Player) → bits.Shows cur mask board player → facts.Within (rules
+
+shortcut 6, code: the draw is answered before the look at the other player's winning drops
+  REFUSED (exit 1)
+  error: record `Rattle.t7full.crate.needs.solve-known-18` has no field `loop-j` (did you mean `loop-k`?)
+
+marks, code: the search tries the marked columns and leaves out the others
+  REFUSED (exit 1)
+  error: `record {if-cell-ne0 : record {is : Unequal {𝓁} (Natural {𝓁}) known.drop_cell-cell.result 0}; marked-out : record {result : Bool; ensures : record {value
+  error: `record {if-cell-ne0 : record {is : Unequal {𝓁} (Natural {𝓁}) known.drop_cell-cell.result 0}; marked-out : record {result : Bool; ensures : record {value
+  error: `record {if-cell-ne0 : record {is : Unequal {𝓁} (Natural {𝓁}) known.drop_cell-cell.result 0}; marked-out : record {result : Bool; ensures : record {value
+  error: `solve` has goals that its tactic doesn't prove
+  goal solve-requires-clause-small, line 296 : ⟦(cur < 2 ^ 49) × (mask < 2 ^ 49)⟧ where cur = bit_xor args.cur args.mask, mask = bit_or args.mask drop_cell-cell.r
+
+marks, code: a mark is set on the next column
+  REFUSED (exit 1)
+  error: `mark` has goals that its tactic doesn't prove
+  goal returns, line 99 : ⟦result ≡ short.marking skip c⟧ where skip = args.skip, c = args.c, result = bit_or args.skip ((2 * (2 ^ args.c)) % (2 ^ 64))
+
+marks, code: the test of a mark reads the bit of the next column
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `(known.args.c + 1)` (expected) and the other has `known.args.c` (found)
+
+lemma: one winning drop of the other player is said to be a loss
+  REFUSED (exit 1)
+  error: expected type `2 ≤ n`, but this has type `1 ≤ n` — `omega` may prove what is wanted; `omega h` also reads a term `h`
+
+lemma: a draw is claimed with three empty cells
+  REFUSED (exit 1)
+  error: `omega`: the goal does not follow from what it read. All of that holds, and the goal fails, at `cells` = 3, `cells - 1` = 2, `empty_cells 6 (play board c
+  error: `omega`: the goal does not follow from what it read. All of that holds, and the goal fails, at `cells` = 3, `cells - 1` = 2, `empty_cells 6 board` = 3. I
+
+lemma: a drop that completes four is said to win even if the other player already has four
+  REFUSED (exit 1)
+  error: `nothing` is not in scope
+
+vocabulary: a threat is counted in a full column too (the code is unchanged)
+  REFUSED (exit 1)
+  error: expected type `threat cur mask c ≡ wins board c q`, but this has type `not (eqb (cell_of mask c) 0) && four_in (bit_or cur (cell_of mask c)) ≡ legal 6 bo
+  error: computed as far as they go, the two types first differ where one has `(elim ((elim (elim (elim (Prim.Native.Nat.compare (bit_and (bit_and (bit_or (bit_xo
+
+order, code: the order never tries the last column: 3, 2, 4, 1, 5, 0, 0
+  REFUSED (exit 1)
+  error: `column_at` has goals that its tactic doesn't prove
+  goal returns-clause-unnamed-2, line 188 : ⟦result ≡ order.centre i⟧ where i = args.i, result = if-i-eq0.value
+
+table, code: the key leaves out the discs of the player to move
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `known.args.cur + known.args.mask + 4432676798593` (expected) and the other has `know
+  error: computed as far as they go, the two types differ only where one has `known.args.cur + known.args.mask + 4432676798593` (expected) and the other has `know
+  error: computed as far as they go, the two types differ only where one has `known.args.cur + known.args.mask + 4432676798593` (expected) and the other has `know
+  error: computed as far as they go, the two types differ only where one has `known.args.cur + known.args.mask + 4432676798593` (expected) and the other has `know
+  error: computed as far as they go, the two types differ only where one has `known.args.cur + known.args.mask + 4432676798593` (expected) and the other has `know
+  error: computed as far as they go, the two types differ only where one has `known.args.cur + known.args.mask + 4432676798593` (expected) and the other has `know
+
+table, code: an answer at the top of the window is stored as exact
+  REFUSED (exit 1)
+  error: expected type `known.if-best-b-2.kind ≡ 1`, but this has type `Equal {𝓁} ℕ known.if-best-b-2.kind 3`
+
+board, code: a column's mask takes in the spare seventh bit, so a full column still has room
+  REFUSED (exit 1)
+  error: `colmask` has goals that its tactic doesn't prove
+  goal returns, line 37 : ⟦result ≡ 63 * 2 ^ (c * 7)⟧ where c = args.c, result = (127 * (2 ^ (args.c * 7))) % (2 ^ 64)
+
+code: main starts with 41 empty cells
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `41` (expected) and the other has `42` (found)
+
+code: main ignores the search and says win
+  REFUSED (exit 1)
+  error: module `Rattle.t7full.crate.needs` has no `main-solve-requires-clause-position-goal` that can be named from here (names in it that begin alike: `main-sub
+  error: record `Rattle.t7full.crate.needs.main-known-1` has no field `solve`
+
+contract: main claims the outcome of the 4×4 game
+  REFUSED (exit 1)
+  error: expected type `main-ensures-as-written {𝓁} record {} known.this-call known.solve.result`, but this has type `known.solve.result ≡ status (outcome 6 (empt
+  error: as printed, the two types differ only where one has `(λ unnamed-variable. record {always = NoIo {0}; ensures = λ exit x. exit ≡ status (game_outcome …[29
+
+rules: a win needs only three of the four cells side by side (the proof is of the old rules)
+  REFUSED (exit 1)
+  error: as printed, the two types differ only where one has `across board q c r || upward board q c r || rising board q c r || falling board q c r` (expected), r
+
+unchanged again: exit 0
+28 bugs planted, 28 refused, 0 accepted
+
+bazel build //t7full:t7full with "code: main ignores the search and says win": exit 1
+  ERROR: ./t7full/BUILD.bazel:7:14: Checking the theorem of //t7full:t7full failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _binary rule target //t7full:t7full) bazel-out/k8
+  error: module `Rattle.t7full.crate.needs` has no `main-solve-requires-clause-position-goal` that can be named from here (names in it that begin alike: `main-subject`, `main-at-returns`, `main-callee-0
+  error: record `Rattle.t7full.crate.needs.main-known-1` has no field `solve`
+  ERROR: Build did NOT complete successfully

@@ -1,0 +1,82 @@
+unchanged: exit 0
+
+code: the fourth line of four_at reads one cell twice
+  REFUSED (exit 1)
+  error: `four_at` has goals that its tactic doesn't prove
+  goal returns, line 45 : ⟦(board : rules.Board) → specs.Shows cells.now board → result ≡ rules.four_at board (specs.player_of player) c r⟧ where cells = args.cel
+
+code: has_four skips the last column
+  REFUSED (exit 1)
+  error: `has_four` has goals that its tactic doesn't prove
+  goal returns, line 82 : ⟦(board : rules.Board) → specs.Shows cells.now board → result ≡ rules.has_four 4 board (specs.player_of player)⟧ where cells = args.cell
+
+code: height skips the top row
+  REFUSED (exit 1)
+  error: expected type `known.loop-r.r < 4`, but this has type `known.loop-r.r < 3` — `omega` may prove what is wanted; `omega h` also reads a term `h`
+  error: `height` has goals that its tactic doesn't prove
+  goal returns-clause-unnamed-2, line 103 : ⟦(board : rules.Board) → specs.Shows cells.now board → result ≡ length (rules.column board c)⟧ where cells = args.cell
+
+code: solve tests the player to move for four in a row, not the one who moved
+  REFUSED (exit 1)
+  error: as printed, the two types first differ where one has `known.other.result` (expected), right after `has_four 4 board (player_of`, and the other has `known
+  error: as printed, the two types first differ where one has `known.other.result` (expected), right after `has_four 4 board (player_of`, and the other has `known
+  error: `solve` has goals that its tactic doesn't prove
+  goal returns-then-empty-eq0-clause-unnamed-2, line 122 : ⟦(board : rules.Board) → specs.Shows cells.now board → empty ≡ rules.empty_cells 4 board → result ≡ rul
+
+code: solve calls a full board a loss
+  REFUSED (exit 1)
+  error: `solve` has goals that its tactic doesn't prove
+  goal returns-then-empty-eq0-clause-unnamed-2, line 122 : ⟦(board : rules.Board) → specs.Shows cells.now board → empty ≡ rules.empty_cells 4 board → result ≡ rul
+
+code: solve skips the last column
+  REFUSED (exit 1)
+  error: expected type `known.loop-c.c < 4`, but this has type `known.loop-c.c < 3` — `omega` may prove what is wanted; `omega h` also reads a term `h`
+  error: `omega`: the goal does not follow from what it read. All of that holds, and the goal fails, at `known.loop-c.c` = 3, `length board` = 4, `address_space k
+
+code: solve drops the other player's disc
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `known.other.result` (expected) and the other has `known.args.player` (found), in 2 p
+
+code: solve forgets to turn the other player's outcome around
+  REFUSED (exit 1)
+  error: `record {if-discs-lt4 : record {is : known.height-discs.result < 4}; element-next : record {value : ℕ; is : IsItem {𝓁} ℕ known.args.cells.now (known.loop
+  error: `record {if-discs-lt4 : record {is : known.height-discs.result < 4}; element-next : record {value : ℕ; is : IsItem {𝓁} ℕ known.args.cells.now (known.loop
+
+code: solve keeps the worse outcome
+  REFUSED (exit 1)
+  error: `omega`: the goal does not follow from what it read. All of that holds, and the goal fails, at `status (best_drop 4 board (λ k. for_other (outcome_with (
+
+code: main starts with the second player to move
+  REFUSED (exit 1)
+  error: as printed, the two types first differ where one has `2` (expected), right after `status (outcome_with 16 4 (empty 4) (player_of`, and the other has `1` 
+
+code: main ignores the search and says draw
+  REFUSED (exit 1)
+  error: record `Rattle.small.crate.needs.main-known-0` has no field `solve` — the fields that can be named here are `this-call`, `args`, `lock_limit`, `ranges`
+
+contract: main claims a first-player win
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `2` (expected) and the other has `(status (outcome_with (empty_cells 4 (replicate {A 
+  error: as printed, the two types differ only where one has `(λ unnamed-variable. record {always = NoIo {0}; ensures = λ exit x. exit ≡ status (game_outcome …[29
+
+contract: main claims the 5×4 board
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `5` (expected) and the other has `4` (found), in 2 places
+  error: computed as far as they go, the two types differ only where one has `4` (expected) and the other has `5` (found), in 2 places
+
+lemma: a false fact about outcomes
+  REFUSED (exit 1)
+  error: expected type `status (for_other loss) ≡ status loss`, but this has type `status (for_other loss) ≡ status (for_other loss)`
+
+rules: a win needs only three of the four cells side by side (the proof is of the old rules)
+  REFUSED (exit 1)
+  error: `four_at` has goals that its tactic doesn't prove
+  goal returns, line 45 : ⟦(board : rules.Board) → specs.Shows cells.now board → result ≡ rules.four_at board (specs.player_of player) c r⟧ where cells = args.cel
+
+unchanged again: exit 0
+15 bugs planted, 15 refused, 0 accepted
+
+bazel build //small:small with "code: main ignores the search and says draw": exit 1
+  ERROR: ./small/BUILD.bazel:5:14: Checking the theorem of //small:small failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _binary rule target //small:small) bazel-out/k8-fast
+  error: record `Rattle.small.crate.needs.main-known-0` has no field `solve` — the fields that can be named here are `this-call`, `args`, `lock_limit`, `ranges`
+  ERROR: Build did NOT complete successfully

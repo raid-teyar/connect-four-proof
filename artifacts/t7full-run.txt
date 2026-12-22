@@ -1,0 +1,11 @@
+2026-12-22T04:55:33+01:00
+commit e61d771adb095513f77f1b140c0b5ddeb3d4b7f4
+4d57036d3c05dc9cb7d6fc8eaf9ead35682111de10ded83845cadc341c305978  bazel-bin/t7full/t7full
+bazel-bin/t7full/t7full and its .verdict are the same bytes
+cores this run may use: 7; load average 6.60 8.60 5.19
+wall time 600.9 s, user 600.2 s, system 0.2 s, largest resident size 524288 KiB
+load average after the run: 4.54 10.87 9.63
+2026-12-22T05:05:34+01:00
+the run exited by itself with status 2
+
+RESULT: PASS: bazel-bin/t7full/t7full exited by itself with status 2 after 600.9 s (the claimed status)
