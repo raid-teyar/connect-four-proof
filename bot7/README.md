@@ -59,5 +59,7 @@ of the program, and what one read, one write and one drop do to it.
 - `openings.py` times the answer to every way you can play your first three drops.
 - `planted.py` plants bugs in the bot, the search for its next drop and the words of the promise,
   and asks the checker about each.
+- `middle.py` lets the bot open in the middle column without a search, which is the right drop, and prints
+  the one thing that the checker then finds unproved.
 
 What they printed here is in [`../artifacts/`](../artifacts), in the files that start with `bot7`.

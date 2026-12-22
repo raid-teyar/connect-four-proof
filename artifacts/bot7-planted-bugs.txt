@@ -1,0 +1,149 @@
+unchanged: exit 0
+
+next drop: a drop that only draws is taken for one that wins
+  REFUSED (exit 1)
+  error: module `Rattle.engine7.crate.needs` has no `winning_move-returns-then-theirs-eq0-clause-unnamed-3-goal` that can be named from here (names in it that beg
+  error: `record {if-cell-ne0 : record {is : Unequal {𝓁} (Natural {𝓁}) known.drop_cell-cell.result 0}; borrow-solve : record {new : vec-Vec-Value ℕ alloc-Global-V
+  error: `winning_move` has goals that its tactic doesn't prove
+  goal returns-then-theirs-le1-clause-unnamed-3, line 408 : ⟦(board : rules.Board) (player : rules.Player) → bits.Shows cur mask board player → rules.has_four 6 b
+
+next drop: it takes the other player's winning cell, not its own
+  REFUSED (exit 1)
+  error: as printed, the two types first differ where one has `known.args.cur` (expected), right after `threat`, and the other has `(bit_xor known.args.cur known.
+
+next drop: the last column of the order is never tried
+  REFUSED (exit 1)
+  error: expected type `known.loop-i.i < 7`, but this has type `known.loop-i.i < 6` — `omega` may prove what is wanted; `omega h` also reads a term `h`
+  error: expected type `known.loop-i.i < 7`, but this has type `known.loop-i.i < 6` — `omega` may prove what is wanted; `omega h` also reads a term `h`
+  error: expected type `known.loop-i.i < 7`, but this has type `known.loop-i.i < 6` — `omega` may prove what is wanted; `omega h` also reads a term `h`
+  error: `omega`: the goal does not follow from what it read. All of that holds, and the goal fails, at `(known.loop-i.invariant.2.2 c inside).0` = 6, `known.loop
+
+next drop: with no winning drop it answers the first column
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types first differ where one has `1` (expected) and the other has `8` (found): expected type `Answer 6 board p 0`, bu
+
+next drop: the search is told of one empty cell too many
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `known.args.empty` (expected) and the other has `(known.args.empty - 1)` (found)
+
+next drop: the search looks at the position from the wrong side
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types first differ where one has `bit_or` (expected) and the other has `bit_xor` (found)
+  error: as printed, the two types first differ where one has `bit_xor` (expected), right after `(b : Board) → (q : Player) → Shows (`, and the other has `bit_or`
+  error: as printed, the two types first differ where one has `bit_xor` (expected), right after `(b : Board) → (q : Player) → Shows (`, and the other has `bit_or`
+
+next drop: the sort loses a column
+  REFUSED (exit 1)
+  error: as printed, the two types differ only where one has `known.element-order-3.value` (expected), right after `… known.loop-y.y known.element-order-2.value) 
+
+next drop: the first order names a column twice
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `5` (expected) and the other has `6` (found), in 2 places
+
+match: it writes the digit of the column to the left
+  REFUSED (exit 1)
+  error: as printed, the two types differ only where one has `OwnStep (Writes 1 (cons {𝓁, 0} (48 + known.turn.c) (empty_list {𝓁, 0} {A = ℕ})) known.turn.i…[44 byt
+  error: computed as far as they go, the two types differ only where one has `49` (expected) and the other has `48` (found)
+  error: computed as far as they go, the two types differ only where one has `49` (expected) and the other has `48` (found)
+
+match: it greets you first
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `known.write.io` (expected) and the other has `known.io.old` (found), in 3 places
+  error: record `Rattle.bot7.crate.needs.serve-known-0` has no field `turn` — the fields that can be named here are `this-call`, `args`, `io`, `requires`, `target
+  error: computed as far as they go, the two types first differ where one has `(49 + known.turn.c) ∷ []` (expected) and the other has `104 ∷ 105 ∷ 10 ∷ []` (found
+  error: computed as far as they go, the two types first differ where one has `(49 + known.turn.c) ∷ []` (expected) and the other has `104 ∷ 105 ∷ 10 ∷ []` (found
+  error: `serve` has goals that its tactic doesn't prove
+  goal write-2-always, line 45 : AtEveryEvent (λ now. io-write-io-always-as-written { } turn.io now this-call 1 { now = (49 + turn.c) ∷ []; }) (λ now. serve-io-al
+
+match: it plays on after a write that failed
+  REFUSED (exit 1)
+  error: record `Rattle.bot7.crate.needs.serve-known-11` has no field `in-Ok`
+  error: record `Rattle.bot7.crate.needs.serve-known-12` has no field `in-Ok`
+
+match: it looks for your four in a row, not its own
+  REFUSED (exit 1)
+  error: expected type `four_in (bit_xor known.cur.result known.mask.result) ≡ true`, but this has type `four_in known.cur.result ≡ true`
+  error: expected type `four_in (bit_xor known.cur.result known.mask.result) ≡ false`, but this has type `four_in known.cur.result ≡ false`
+
+match: it never sees that it has won, and goes on
+  REFUSED (exit 1)
+  error: record `Rattle.bot7.crate.needs.serve-known-11` has no field `alignment`
+  error: record `Rattle.bot7.crate.needs.serve-known-12` has no field `alignment`
+
+match: the next game starts in the first column
+  REFUSED (exit 1)
+  error: expected type `Ready known.write.io 0 0 42 0`, but this has type `Ready known.write.io 0 0 42 known.args.opening`
+
+match: the next game starts with one cell too few
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `41` (expected) and the other has `42` (found)
+
+match: it takes the digit 8 for a column
+  REFUSED (exit 1)
+  error: `record {if-byte-ge49 : record {is : 49 ≤ known.element-heard.value}; if-byte-lt57 : record {is : 57 ≤ known.element-heard.value}}` has no field `if-byte
+  error: record `Rattle.bot7.crate.needs.serve-known-29` has no field `if-byte-lt56` (did you mean `if-byte-lt57`?)
+  error: record `Rattle.bot7.crate.needs.serve-known-29` has no field `if-byte-lt56` (did you mean `if-byte-lt57`?)
+  error: record `Rattle.bot7.crate.needs.serve-known-31` has no field `if-byte-lt56` (did you mean `if-byte-lt57`?)
+  error: record `Rattle.bot7.crate.needs.serve-known-32` has no field `if-byte-lt56` (did you mean `if-byte-lt57`?)
+  error: `serve` has goals that its tactic doesn't prove
+
+match: it lets you drop into a full column
+  REFUSED (exit 1)
+  error: record `Rattle.bot7.crate.needs.serve-known-33` has no field `if-there-ne0`
+  error: record `Rattle.bot7.crate.needs.serve-known-33` has no field `if-there-ne0`
+  error: record `Rattle.bot7.crate.needs.serve-known-35` has no field `if-there-ne0`
+  error: record `Rattle.bot7.crate.needs.serve-known-36` has no field `if-there-ne0`
+
+match: it ignores your drops into the first column
+  REFUSED (exit 1)
+  error: record `Rattle.bot7.crate.needs.serve-known-27` has no field `after-if-byte-ge49` (did you mean `after-if-byte-gt49`?)
+  error: record `Rattle.bot7.crate.needs.serve-known-29` has no field `if-byte-ge49` (did you mean `if-byte-gt49`?)
+  error: record `Rattle.bot7.crate.needs.serve-known-29` has no field `if-byte-ge49` (did you mean `if-byte-gt49`?)
+  error: record `Rattle.bot7.crate.needs.serve-known-31` has no field `if-byte-ge49` (did you mean `if-byte-gt49`?)
+  error: record `Rattle.bot7.crate.needs.serve-known-32` has no field `if-byte-ge49` (did you mean `if-byte-gt49`?)
+
+match: it gives up after your first drop
+  REFUSED (exit 1)
+  error: module `Rattle.bot7.crate.needs` has no `serve-returns-then-c-eq7-goal` that can be named from here (names in it that begin alike: `serve-returns-else-wr
+  error: `serve` has goals that its tactic doesn't prove
+  goal returns, line 77 : serve-io-ensures-as-written { } io.old read.io (at_return this-call) args.table args.opening 0
+
+match: it answers your drop with the same column
+  REFUSED (exit 1)
+  error: module `Rattle.bot7.crate.needs` has no `serve-returns-then-c-eq7-goal` that can be named from here (names in it that begin alike: `serve-returns-else-wr
+  error: record `Rattle.bot7.crate.needs.serve-known-28` has no field `winning_move-c`
+
+match: the end of the input is reported as a failure
+  REFUSED (exit 1)
+  error: `serve` has goals that its tactic doesn't prove
+  goal returns-in_0, line 62 : serve-io-ensures-as-written { } io.old read.io (at_return this-call) args.table args.opening 1
+
+start: it opens in the middle column without a search, which is the right drop
+  REFUSED (exit 1)
+  error: module `Rattle.bot7.crate.needs` has no `main-winning_move-opening-requires-clause-position-goal` that can be named from here (names in it that begin ali
+  error: record `Rattle.bot7.crate.needs.main-known-2` has no field `winning_move-opening`
+  error: record `Rattle.bot7.crate.needs.main-known-4` has no field `winning_move-opening`
+
+start: with no winning first drop it would start anyway
+  REFUSED (exit 1)
+  error: module `Rattle.bot7.crate.needs` has no `main-returns-then-opening-eq7-goal` that can be named from here (names in it that begin alike: `main-returns-goa
+  error: `record {opening : ℕ; branch : Either {𝓁, 0, 0} record {if-opening-eq7 : record {is : Equal {𝓁} (Natural {𝓁}) known.winning_move-opening.result 7}; openi
+  error: expected type `Answer 6 (empty 7) first known.if-opening-eq7.opening`, but this has type `Answer 6 (empty 7) first known.winning_move-opening.result`
+
+promise: you, not the bot, are the one who is winning
+  REFUSED (exit 1)
+  error: computed as far as they go, the two types differ only where one has `win` (expected) and the other has `loss` (found)
+
+promise: a game may never be over
+  REFUSED (exit 1)
+  error: expected type `has_four 6 state.0 second ≡ true`, but this has type `has_four 6 state.0 first ≡ true`
+
+unchanged again: exit 0
+25 bugs planted, 25 refused, 0 accepted
+
+bazel build //bot7:bot7 with "start: it opens in the middle column without a search, which is the right drop": exit 1
+  ERROR: ./bot7/BUILD.bazel:5:14: Checking the theorem of //bot7:bot7 failed: (Exit 1): rattle failed: error executing RattleTheorem command (from _binary rule target //bot7:bot7) bazel-out/k8-fastbuild
+  error: module `Rattle.bot7.crate.needs` has no `main-winning_move-opening-requires-clause-position-goal` that can be named from here (names in it that begin alike: `main-with_io`, `main-at-returns`, `
+  error: record `Rattle.bot7.crate.needs.main-known-2` has no field `winning_move-opening`
+  error: record `Rattle.bot7.crate.needs.main-known-4` has no field `winning_move-opening`
+  ERROR: Build did NOT complete successfully

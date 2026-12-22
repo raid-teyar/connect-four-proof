@@ -1,0 +1,98 @@
+# The proved bot against three scripted opponents, 2026-12-22, 05:54 to 06:02 CET
+# AMD Ryzen 9 7950X3D, six matches at the same time, one process each, beside other jobs
+# Executable: the one of artifacts/bot7-proving-build.txt,
+# sha256 9f8ef2f9306454ba7a68d9bd611e398ce877d5d8660d06f8d0d28914031f9864
+# Command, for N = 1 to 6: python3 -u bot7/referee.py BINARY 500 N GAMESN
+# Every game is in artifacts/bot7-games.txt, in this order of N.
+
+== seed 1
+first drop, column 4, after 176.7 s
+game 1, against 'any legal column': 42274337464, the bot wins
+game 2, against 'wins and blocks when it can': 422746444241113335273625566, the bot wins
+game 3, against 'looks four drops ahead': 44444435212322333326555556726766611, the bot wins
+game 4, against 'any legal column': 4363715, the bot wins
+game 5, against 'wins and blocks when it can': 4146444541355735333757771532222, the bot wins
+game 6, against 'looks four drops ahead': 4444443521252255155226666667111177733, the bot wins
+500 games, 329 of them different, the bot won every one: 167 against 'any legal column', 167 against 'wins and blocks when it can', 166 against 'looks four drops ahead'
+drops in a game: 7 to 41, 23.2 on average
+answers after the first drop: 6058, median 0.02 ms, 99% within 0.00 s, slowest 0.00 s (after '4746')
+the input ended and the bot exited with status 0
+RESULT: PASS
+
+== seed 2
+first drop, column 4, after 176.4 s
+game 1, against 'any legal column': 4741474, the bot wins
+game 2, against 'wins and blocks when it can': 4521224644563354636, the bot wins
+game 3, against 'looks four drops ahead': 4444443521252255155666622667111177733, the bot wins
+game 4, against 'any legal column': 4147454, the bot wins
+game 5, against 'wins and blocks when it can': 444343446557335355113151117777722, the bot wins
+game 6, against 'looks four drops ahead': 4444443521252255155662266667111717733, the bot wins
+500 games, 320 of them different, the bot won every one: 167 against 'any legal column', 167 against 'wins and blocks when it can', 166 against 'looks four drops ahead'
+drops in a game: 7 to 41, 23.3 on average
+answers after the first drop: 6086, median 0.02 ms, 99% within 0.00 s, slowest 0.01 s (after '44444435212522551552266666')
+the input ended and the bot exited with status 0
+RESULT: PASS
+
+== seed 3
+first drop, column 4, after 178.1 s
+game 1, against 'any legal column': 422245454, the bot wins
+game 2, against 'wins and blocks when it can': 42264744474776611121225556575567333, the bot wins
+game 3, against 'looks four drops ahead': 4444443521232233332255555666666777711, the bot wins
+game 4, against 'any legal column': 422646424, the bot wins
+game 5, against 'wins and blocks when it can': 4741444542313233211, the bot wins
+game 6, against 'looks four drops ahead': 4444443521252255155226666667111717733, the bot wins
+500 games, 325 of them different, the bot won every one: 167 against 'any legal column', 167 against 'wins and blocks when it can', 166 against 'looks four drops ahead'
+drops in a game: 7 to 41, 23.1 on average
+answers after the first drop: 6036, median 0.02 ms, 99% within 0.00 s, slowest 0.01 s (after '43615737446544536671')
+the input ended and the bot exited with status 0
+RESULT: PASS
+
+== seed 4
+first drop, column 4, after 176.6 s
+game 1, against 'any legal column': 422642474, the bot wins
+game 2, against 'wins and blocks when it can': 4742444247335636223663255, the bot wins
+game 3, against 'looks four drops ahead': 4444443521252255155226666667111717733, the bot wins
+game 4, against 'any legal column': 462324212, the bot wins
+game 5, against 'wins and blocks when it can': 45234144345234336, the bot wins
+game 6, against 'looks four drops ahead': 4444443521232233332255555666666777711, the bot wins
+500 games, 326 of them different, the bot won every one: 167 against 'any legal column', 167 against 'wins and blocks when it can', 166 against 'looks four drops ahead'
+drops in a game: 7 to 39, 23.5 on average
+answers after the first drop: 6112, median 0.02 ms, 99% within 0.00 s, slowest 0.00 s (after '45221336223633171132')
+the input ended and the bot exited with status 0
+RESULT: PASS
+
+== seed 5
+first drop, column 4, after 177.1 s
+game 1, against 'any legal column': 452347454, the bot wins
+game 2, against 'wins and blocks when it can': 4224444556435521332231311, the bot wins
+game 3, against 'looks four drops ahead': 4444443521252255155226666667111177733, the bot wins
+game 4, against 'any legal column': 4743464, the bot wins
+game 5, against 'wins and blocks when it can': 4747444346355655637, the bot wins
+game 6, against 'looks four drops ahead': 44444435212322333326555556726766677, the bot wins
+500 games, 321 of them different, the bot won every one: 167 against 'any legal column', 167 against 'wins and blocks when it can', 166 against 'looks four drops ahead'
+drops in a game: 7 to 41, 22.8 on average
+answers after the first drop: 5954, median 0.02 ms, 99% within 0.00 s, slowest 0.00 s (after '444444352123223333')
+the input ended and the bot exited with status 0
+RESULT: PASS
+
+== seed 6
+first drop, column 4, after 178.6 s
+game 1, against 'any legal column': 4741434, the bot wins
+game 2, against 'wins and blocks when it can': 4627315, the bot wins
+game 3, against 'looks four drops ahead': 444444352123223333265555526666677777711, the bot wins
+game 4, against 'any legal column': 4524173, the bot wins
+game 5, against 'wins and blocks when it can': 444645443521313355366, the bot wins
+game 6, against 'looks four drops ahead': 44444435212322333326555556726766611, the bot wins
+500 games, 316 of them different, the bot won every one: 167 against 'any legal column', 167 against 'wins and blocks when it can', 166 against 'looks four drops ahead'
+drops in a game: 7 to 41, 23.1 on average
+answers after the first drop: 6028, median 0.02 ms, 99% within 0.00 s, slowest 0.01 s (after '4444')
+the input ended and the bot exited with status 0
+RESULT: PASS
+
+== all six
+3000 games, 1516 of them different, the bot won every one
+  against 'any legal column': 1002 games, 608 different
+  against 'wins and blocks when it can': 1002 games, 891 different
+  against 'looks four drops ahead': 996 games, 21 different
+drops in a game: 7 to 41, 23.2 on average
+answers after the first drop: 36274

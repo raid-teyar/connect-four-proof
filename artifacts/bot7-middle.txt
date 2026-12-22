@@ -1,0 +1,24 @@
+the bot that opens in the middle column without a search: exit 1
+Starting local Bazel server (9.3.1) and connecting to it...
+error: `main` has goals that its tactic doesn't prove
+  --> bot7/src/main.rt:85:1
+   |
+85 | fn main() -> u8
+   | ^
+      this-call : ThisCall
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      wide_words : { pointer_size : target.pointer_size ≡ bits64; address_space : address_space target ≡ 2 ^ 64; }
+      vec!from_zero-table : { result : vec-Vec-Value ℕ alloc-Global-Value; ensures : ⟦elements : result ≡ specs.vec.replicate len value; len : length result ≡ len⟧ where value = 0, len = 67108864, result = vec!from_zero-table.result; range-facts : vec-Vec-facts ℕ alloc-Global-Value target (λ item. item < (2 ^ 64)) (λ item. NoFact) vec!from_zero-table.result; }
+      borrow-serve : { new : vec-Vec-Value ℕ alloc-Global-Value; }
+    goal serve-requires, line 91 : serve-io-requires-as-written { } no_events this-call { old = vec!from_zero-table.result; new = borrow-serve.new; } 3
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.bot7.crate.needs use main-serve-requires-goal
+      pub main-serve-requires {𝓁} : main-serve-requires-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      main-serve-requires known = grind_qf
+
+found 1 error

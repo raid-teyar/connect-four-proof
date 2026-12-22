@@ -1,0 +1,41 @@
+# The proved bot's answers to every way the other side can play its first three drops, 2026-12-22, 06:03 to 06:06 CET
+# AMD Ryzen 9 7950X3D, two runs at the same time, beside other jobs
+# Executable: the one of artifacts/bot7-proving-build.txt, sha256 9f8ef2f9306454ba7a68d9bd611e398ce877d5d8660d06f8d0d28914031f9864
+# Command, for SEED = 1 and 2: python3 -u bot7/openings.py BINARY SEED
+
+== seed 1
+first drop, column 4, after 159.5 s
+343 games, one for each first three replies
+answers to reply  1:  343, median   0.01 ms, slowest     0.02 ms after 47
+answers to reply  2:  343, median   0.01 ms, slowest     0.02 ms after 4367
+answers to reply  3:  343, median   0.01 ms, slowest     0.01 ms after 436763
+answers to reply  4:  171, median   0.01 ms, slowest     0.02 ms after 43676362
+answers to reply  5:   87, median   0.01 ms, slowest     0.02 ms after 4741444742
+answers to reply  6:   65, median   0.01 ms, slowest     0.01 ms after 422744471773
+answers to reply  7:   53, median   0.01 ms, slowest     0.01 ms after 44474344352226
+answers to reply  8:   41, median   0.01 ms, slowest     0.09 ms after 4224444342226257
+answers to reply  9:   22, median   0.01 ms, slowest     0.01 ms after 444743443522263133
+answers to reply 10:   14, median   0.04 ms, slowest     0.18 ms after 44434144362336133665
+answers to reply 11:   12, median   0.01 ms, slowest     0.01 ms after 4744464342322332663263
+answers to reply 12:    9, median   0.01 ms, slowest     0.01 ms after 474446434232233266326365
+answers to reply 13:    3, median   0.01 ms, slowest     0.01 ms after 47444746433161311337761366
+answers to reply 14:    2, median   0.01 ms, slowest     0.01 ms after 4444466663332215422332623651
+answers to reply 15:    1, median   0.01 ms, slowest     0.01 ms after 474447464331613113377613666772
+answers to reply 16:    1, median   0.01 ms, slowest     0.01 ms after 47444746433161311337761366677222
+
+== seed 2
+first drop, column 4, after 158.4 s
+343 games, one for each first three replies
+answers to reply  1:  343, median   0.01 ms, slowest     0.03 ms after 42
+answers to reply  2:  343, median   0.01 ms, slowest     0.02 ms after 4366
+answers to reply  3:  343, median   0.01 ms, slowest     0.02 ms after 474443
+answers to reply  4:  171, median   0.01 ms, slowest     0.02 ms after 43676264
+answers to reply  5:   91, median   0.01 ms, slowest     0.02 ms after 4365414456
+answers to reply  6:   68, median   0.01 ms, slowest     0.01 ms after 444447322226
+answers to reply  7:   55, median   0.01 ms, slowest     0.01 ms after 47444243473777
+answers to reply  8:   39, median   0.01 ms, slowest     0.01 ms after 4744424347377721
+answers to reply  9:   27, median   0.01 ms, slowest     0.03 ms after 414445424656226557
+answers to reply 10:   15, median   0.01 ms, slowest     0.04 ms after 44434644332557311331
+answers to reply 11:    8, median   0.01 ms, slowest     0.01 ms after 4447434437222353322123
+answers to reply 12:    4, median   0.01 ms, slowest     0.01 ms after 444743443722235332212357
+answers to reply 13:    1, median   0.01 ms, slowest     0.01 ms after 47424447477332332232325657

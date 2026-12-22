@@ -1,0 +1,103 @@
+## When and where
+2026-12-22T06:10:53+01:00
+commit f103d4a738fd190504f3896f1146303908f791b9
+uncommitted changes in bot7/, bitfacts7/, engine7/, facts/, playfacts/, shortfacts7/, spec/, tablefacts7/, searchfacts/ and the module files: 0
+sha256 of spec/specs/Lib.antt: 0584ed44fbd6ea4f301700cfd57ddae397c6b85fcfe715f9b011adbb4eb06f9e (frozen: 0584ed44fbd6ea4f301700cfd57ddae397c6b85fcfe715f9b011adbb4eb06f9e)
+uncommitted changes in the whole tree: 0
+Rattle checkout: commit 3237c1496bb7566637d2bacf51c67d8c984d4e56
+bazel 9.3.1
+CPU(s):                                  32
+Model name:                              AMD Ryzen 9 7950X3D 16-Core Processor
+Thread(s) per core:                      2
+Core(s) per socket:                      16
+MemTotal:       64922620 kB
+Linux 7.3.6+deb14-amd64
+PRETTY_NAME="Debian GNU/Linux forky/sid"
+cores this job may use: 9,13-15,25,29-31
+
+## bazel clean
+Starting local Bazel server (9.3.1) and connecting to it...
+INFO: Starting clean (this may take a while). Use --async if the clean takes more than several minutes.
+
+## bazel build //bot7:bot7 //bitfacts7:connect_four_bits7 //engine7:engine7 //facts:connect_four_facts //playfacts:connect_four_play //shortfacts7:connect_four_short7 //spec:connect_four //tablefacts7:connect_four_table7 //searchfacts:connect_four_search
+Computing main repo mapping: 
+Loading: 
+Loading: 1 packages loaded
+Analyzing: 9 targets (14 packages loaded, 6 targets configured)
+Analyzing: 9 targets (14 packages loaded, 6 targets configured)
+
+Analyzing: 9 targets (152 packages loaded, 6493 targets configured)
+
+Analyzing: 9 targets (182 packages loaded, 8183 targets configured)
+[1 / 1] no actions running
+INFO: Analyzed 9 targets (182 packages loaded, 8183 targets configured).
+[10 / 137] Running the interface step of @rattle//library/core:core; 0s linux-sandbox ... (3 actions, 2 running)
+[11 / 137] Checking the logic of @rattle//bazel:checked_logic; 1s linux-sandbox ... (8 actions, 1 running)
+[11 / 137] Checking the logic of @rattle//bazel:checked_logic; 11s linux-sandbox ... (8 actions, 1 running)
+[11 / 137] Checking the logic of @rattle//bazel:checked_logic; 13s linux-sandbox ... (8 actions, 2 running)
+[44 / 137] Checking the logic of @rattle//bazel:checked_linux_logic; 0s linux-sandbox ... (8 actions, 7 running)
+[59 / 137] Checking the logic of @rattle//bazel:checked_linux_logic; 1s linux-sandbox ... (7 actions, 5 running)
+[65 / 137] Checking the logic of @rattle//bazel:checked_linux_logic; 2s linux-sandbox ... (6 actions, 5 running)
+[72 / 137] Checking the logic of @rattle//bazel:checked_linux_logic; 4s linux-sandbox ... (2 actions running)
+[73 / 137] Checking the contracts of @rattle//library/core:core; 6s linux-sandbox
+[73 / 137] Checking the contracts of @rattle//library/core:core; 17s linux-sandbox
+[74 / 137] [Prepa] Checking the theorem of @rattle//library/global:global.tests ... (2 actions, 0 running)
+[80 / 137] Checking the theorem of @rattle//library/core:core; 1s linux-sandbox ... (5 actions, 4 running)
+[82 / 137] Checking the theorem of @rattle//library/core:core; 2s linux-sandbox ... (8 actions running)
+[87 / 137] Checking the theorem of @rattle//library/core:core; 3s linux-sandbox ... (8 actions running)
+[90 / 137] Checking the theorem of @rattle//library/core:core; 4s linux-sandbox ... (8 actions running)
+[96 / 137] Checking the theorem of @rattle//library/core:core; 5s linux-sandbox ... (8 actions running)
+[104 / 137] Checking the theorem of @rattle//library/core:core; 6s linux-sandbox ... (8 actions, 7 running)
+[105 / 137] Checking the theorem of @rattle//library/core:core; 7s linux-sandbox ... (8 actions running)
+[109 / 137] Checking the theorem of @rattle//library/core:core; 8s linux-sandbox ... (8 actions running)
+[114 / 137] Checking the theorem of @rattle//library/core:core; 9s linux-sandbox ... (5 actions running)
+[116 / 137] Checking the theorem of @rattle//library/core:core; 10s linux-sandbox ... (4 actions, 3 running)
+[118 / 137] Checking the theorem of @rattle//library/core:core; 12s linux-sandbox ... (5 actions, 4 running)
+[118 / 137] Checking the theorem of @rattle//library/core:core; 13s linux-sandbox ... (5 actions running)
+[119 / 137] Checking the theorem of @rattle//library/core:core; 15s linux-sandbox ... (4 actions running)
+[120 / 137] Checking the theorem of @rattle//library/core:core; 24s linux-sandbox ... (4 actions, 3 running)
+[120 / 137] Checking the theorem of @rattle//library/core:core; 26s linux-sandbox ... (4 actions running)
+[121 / 137] Checking the theorem of @rattle//library/core:core; 28s linux-sandbox ... (3 actions running)
+[122 / 137] Checking the theorem of @rattle//library/core:core; 29s linux-sandbox ... (3 actions running)
+[123 / 137] Checking the theorem of @rattle//library/core:core; 30s linux-sandbox ... (2 actions running)
+[123 / 137] Checking the theorem of @rattle//library/core:core; 40s linux-sandbox ... (2 actions running)
+[124 / 137] Checking the theorem of @rattle//library/core:core; 46s linux-sandbox ... (3 actions, 1 running)
+[125 / 137] Checking the theorem of @rattle//library/core:core; 48s linux-sandbox ... (3 actions running)
+[126 / 137] Checking the theorem of @rattle//library/core:core; 49s linux-sandbox ... (5 actions running)
+[127 / 137] Checking the theorem of @rattle//library/core:core; 50s linux-sandbox ... (4 actions running)
+[128 / 137] Checking the theorem of @rattle//library/core:core; 53s linux-sandbox ... (4 actions, 3 running)
+[130 / 137] Checking the theorem of @rattle//library/core:core; 55s linux-sandbox ... (2 actions running)
+[130 / 137] Checking the theorem of @rattle//library/core:core; 65s linux-sandbox ... (2 actions running)
+[130 / 137] Checking the theorem of @rattle//library/core:core; 95s linux-sandbox ... (2 actions running)
+[130 / 137] Checking the theorem of @rattle//library/core:core; 155s linux-sandbox ... (2 actions running)
+[131 / 137] Checking the theorem of @rattle//library/std:std; 130s linux-sandbox ... (2 actions, 1 running)
+[131 / 137] Checking the theorem of @rattle//library/std:std; 132s linux-sandbox ... (2 actions running)
+[131 / 137] Checking the theorem of @rattle//library/std:std; 142s linux-sandbox ... (2 actions running)
+[132 / 137] Checking the theorem of @rattle//library/std:std; 145s linux-sandbox
+[132 / 137] Checking the theorem of @rattle//library/std:std; 156s linux-sandbox
+[133 / 137] [Prepa] Checking the verdict of //bot7:bot7
+[133 / 137] Checking the typing of @rattle//library/std:std; 1s linux-sandbox ... (2 actions running)
+[134 / 137] Checking the typing of @rattle//library/std:std; 3s linux-sandbox ... (2 actions, 1 running)
+[136 / 137] Checking the typing of @rattle//library/std:std; 4s linux-sandbox
+INFO: Found 9 targets...
+INFO: Elapsed time: 271.199s, Critical Path: 266.63s
+INFO: 137 processes: 12 internal, 125 linux-sandbox.
+INFO: Build completed successfully, 137 total actions
+bazel exit status 0
+build wall time 272 s
+
+## What it made
+121504 bytes  bazel-bin/bot7/bot7
+121504 bytes  bazel-bin/bot7/bot7.verdict
+9f8ef2f9306454ba7a68d9bd611e398ce877d5d8660d06f8d0d28914031f9864  bazel-bin/bot7/bot7
+9f8ef2f9306454ba7a68d9bd611e398ce877d5d8660d06f8d0d28914031f9864  bazel-bin/bot7/bot7.verdict
+bazel-bin/bot7/bot7 and its .verdict are the same bytes
+
+## Axioms (the baseline is none)
+Lines of bot7/BUILD.bazel bitfacts7/BUILD.bazel engine7/BUILD.bazel facts/BUILD.bazel playfacts/BUILD.bazel shortfacts7/BUILD.bazel spec/BUILD.bazel tablefacts7/BUILD.bazel searchfacts/BUILD.bazel that mention axioms: 0 (a rule has to list each axiom that it allows)
+Lines of the build output above that mention an axiom: 0
+Files named *.verdict.axioms under bazel-bin/bot7 bazel-bin/bitfacts7 bazel-bin/engine7 bazel-bin/facts bazel-bin/playfacts bazel-bin/shortfacts7 bazel-bin/spec bazel-bin/tablefacts7 bazel-bin/searchfacts: 0
+Lines of the sources that declare an axiom: 0
+2026-12-22T06:15:26+01:00
+
+RESULT: PASS (NOT RUN): the proving build of //bot7:bot7 //bitfacts7:connect_four_bits7 //engine7:engine7 //facts:connect_four_facts //playfacts:connect_four_play //shortfacts7:connect_four_short7 //spec:connect_four //tablefacts7:connect_four_table7 //searchfacts:connect_four_search passed from a clean state with no axiom. Its executable was not run here, so this says nothing yet about its exit status
