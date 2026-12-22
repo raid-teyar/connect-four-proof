@@ -1,0 +1,21 @@
+-- What the two loops of `serve` keep true.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌^◌, ◌<◌
+from Rattle.bot7.crate.given use serve-given
+from Rattle.bot7.crate.proofs.States use Ready, Waiting
+from Rattle.connect_four_table7.specs use Table
+from native.List use length
+from std.Path use ◌≡◌
+
+-- `turn`: the bot is to make the drop `c`, which wins. `listen`: it is your turn. In both, the words
+-- are below 2^49 and every entry of the table is true.
+abbrev pub serve {𝓁} : serve-given {𝓁, _}
+serve = record {
+  turn = λ now. Ready now.io.now now.cur now.mask now.empty now.c
+    × ((now.cur < 2 ^ 49) × (now.mask < 2 ^ 49)) × Table now.table.old;
+  listen = λ now. Waiting now.io.now now.cur now.mask now.empty
+    × ((now.cur < 2 ^ 49) × (now.mask < 2 ^ 49)) × Table now.table.old × (length now.heard ≡ 1);
+}

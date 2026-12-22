@@ -1,0 +1,646 @@
+-- Answers to the goals that the default tactic leaves, 31 in all: two each in `lower` and `upper`, one in
+-- `pack`, two in `arrange`, one in `order_for`, 17 in `solve`, one in `marked` and 5 in `winning_move`. Those for `solve`
+-- are //t7full's, with the order of the columns that `arrange` made in place of the fixed one.
+-- The facts about the table and its keys are in //tablefacts7, those about the two words of a position in
+-- //bitfacts7, those about the rules and about answers inside a window in //facts, and those about
+-- winning drops and about orders of the columns in //playfacts.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from Rattle.engine7.crate.needs use
+    arrange-loop-x-init-goal, arrange-loop-y-preserved-goal, order_for-returns-goal, solve-solve-requires-clause-small-goal,
+    lower-returns-then-kind-eq1-goal, lower-returns-then-kind-eq3-goal, pack-returns-goal, solve-loop-i-preserved-goal, solve-returns-clause-kept-goal,
+    solve-returns-clause-unnamed-3-goal, solve-returns-then-alignment-clause-unnamed-3-goal,
+    solve-returns-then-empty-eq0-clause-unnamed-3-goal, solve-returns-then-hi-alpha-clause-unnamed-3-goal,
+    solve-returns-then-lo-beta-clause-bound-goal, solve-returns-then-lo-beta-clause-unnamed-3-goal,
+    solve-returns-then-lo-hi-clause-unnamed-3-goal, solve-solve-requires-clause-position-goal,
+    marked-returns-goal, solve-loop-j-init-goal, solve-loop-j-preserved-goal, solve-returns-then-empty-le2-clause-unnamed-3-goal,
+    solve-returns-then-not-any-clause-unnamed-3-goal, solve-returns-then-nthreat-ge2-clause-unnamed-3-goal,
+    solve-returns-then-wins-clause-unnamed-3-goal,
+    upper-returns-then-kind-eq2-goal, upper-returns-then-kind-eq3-goal,
+    winning_move-loop-i-preserved-goal, winning_move-returns-clause-unnamed-3-goal,
+    winning_move-returns-then-theirs-eq0-clause-unnamed-3-goal, winning_move-returns-then-wins-clause-unnamed-3-goal,
+    winning_move-solve-theirs-requires-clause-position-goal
+from Rattle.connect_four.specs use
+    Board, Outcome, Player, best_drop, better, column, empty, empty_cells, first, for_other, has_four, legal, other,
+    outcome, outcome_with, play, status
+from Rattle.connect_four_bits7.specs use
+    Fits, Shows, Stones, cell_of, drop_is, four_in, four_in_is, line_word, shows_drop, shows_empty, stones_other
+from Rattle.connect_four_facts.specs use
+    Within, best_drop_next, drawn, either, empty_cells_play, lost, status_better, status_bound, status_for_other,
+    within_exact, within_next, within_turned, within_whole
+from Rattle.connect_four_play.specs use IsOrder, answer_found, answer_none, answer_now, at, centre_order, order_read, order_swapped
+from Rattle.connect_four_search.specs use best_upto, best_upto_next, ordered_done
+from Rattle.connect_four_short7.specs use
+    Bad, Good, Marks, Scan, bad_loses, last_two, mark_is, marked, marking, marks_as, marks_full, marks_keep, marks_skip,
+    marks_start, none_left, threat, two_threats, win_now, wins, wins_is
+from Rattle.connect_four_table7.specs use
+    EntryOk, Known, Position, Table, cells_of, drop_full, drop_room, entry_stored, high_ok, low_ok, packed,
+    position_drop, position_empty, said, search_done, table_new, table_set, within_narrow
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], bit_and, bit_or, bit_xor, cond, eqb, false, inl, inr, length, ltb,
+    max, min, not, refl, true, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.Bits use bit_or-lt-two-pow, bit_xor-lt-two-pow
+from native.List use get_elem?, length-replicate, length-set, set
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+-- `lower`: the entry has the key and its kind is 1 or 3, so its number is no more than the
+-- position's.
+pub lower-returns-then-kind-eq1 {𝓁} : lower-returns-then-kind-eq1-goal {𝓁}
+lower-returns-then-kind-eq1 known value says =
+  low_ok known.args.e known.args.key known.kind.result (bit_and known.args.e 63) value known.kind.is refl known.if-e-key.is
+    (inl known.if-kind-eq1.is) says
+
+pub lower-returns-then-kind-eq3 {𝓁} : lower-returns-then-kind-eq3-goal {𝓁}
+lower-returns-then-kind-eq3 known value says =
+  low_ok known.args.e known.args.key known.kind.result (bit_and known.args.e 63) value known.kind.is refl known.if-e-key.is
+    (inr known.if-kind-eq3.is) says
+
+-- `upper`: the same from above, for kind 2 or 3.
+pub upper-returns-then-kind-eq2 {𝓁} : upper-returns-then-kind-eq2-goal {𝓁}
+upper-returns-then-kind-eq2 known value small says =
+  high_ok known.args.e known.args.key known.kind.result (bit_and known.args.e 63) value known.kind.is refl known.if-e-key.is
+    (inl known.if-kind-eq2.is) says
+
+pub upper-returns-then-kind-eq3 {𝓁} : upper-returns-then-kind-eq3-goal {𝓁}
+upper-returns-then-kind-eq3 known value small says =
+  high_ok known.args.e known.args.key known.kind.result (bit_and known.args.e 63) value known.kind.is refl known.if-e-key.is
+    (inr known.if-kind-eq3.is) says
+
+-- `pack`: the three parts can be read back.
+pub pack-returns {𝓁} : pack-returns-goal {𝓁}
+pack-returns known =
+  packed known.args.key known.args.kind known.args.number known.requires.0 known.requires.1 known.requires.2
+
+-- `solve`, with four in a row for the player who moved last, whose discs are `cur ^ mask`: a loss.
+pub solve-returns-then-alignment-clause-unnamed-3 {𝓁} : solve-returns-then-alignment-clause-unnamed-3-goal {𝓁}
+solve-returns-then-alignment-clause-unnamed-3 known board player shows =
+  let theirs = stones_other known.args.cur known.args.mask board player shows.1 shows.2 in
+  let four : has_four 6 board (other player) ≡ true =
+    sym (four_in_is (bit_xor known.args.cur known.args.mask) board (other player) shows.0 theirs)
+      ∙ sym known.alignment.ensures.value ∙ known.if-alignment.is in
+  subst (λ v. Within v known.args.alpha known.args.beta 0)
+    (sym (ap status (lost (empty_cells 6 board) 6 board player four)))
+    (within_exact 0 known.args.alpha known.args.beta)
+
+-- `solve`, with a full board and no four in a row: a draw. The count of empty cells that came
+-- with the words is that of this board.
+pub solve-returns-then-empty-eq0-clause-unnamed-3 {𝓁} : solve-returns-then-empty-eq0-clause-unnamed-3-goal {𝓁}
+solve-returns-then-empty-eq0-clause-unnamed-3 known board player shows =
+  let theirs = stones_other known.args.cur known.args.mask board player shows.1 shows.2 in
+  let nothing : has_four 6 board (other player) ≡ false =
+    sym (four_in_is (bit_xor known.args.cur known.args.mask) board (other player) shows.0 theirs)
+      ∙ sym known.alignment.ensures.value ∙ known.if-alignment.is in
+  let cells_is = cells_of known.args.cur known.args.mask known.args.empty known.requires.position board player shows in
+  let full : empty_cells 6 board ≡ 0 = sym cells_is ∙ known.if-empty-eq0.is in
+  subst (λ n. Within (status (outcome_with n 6 board player)) known.args.alpha known.args.beta 1) (sym full)
+    (subst (λ v. Within v known.args.alpha known.args.beta 1) (sym (ap status (drawn 6 board player nothing)))
+      (within_exact 1 known.args.alpha known.args.beta))
+
+-- `solve`, when the table's lower bound is at or above `beta`. The bound is at most the number
+-- of the board that came with the words, so it is at most 2.
+pub solve-returns-then-lo-beta-clause-bound {𝓁} : solve-returns-then-lo-beta-clause-bound-goal {𝓁}
+solve-returns-then-lo-beta-clause-bound known =
+  let slot = known.slot_of-slot.result in
+  let e = known.element-value.value in
+  let board = known.requires.position.0 in
+  let p = known.requires.position.1 in
+  let read : get_elem? known.args.table.old slot ≡ Some e =
+    subst (λ (t : List ℕ). get_elem? t slot ≡ Some e) known.deref-e.ensures.value known.element-value.is in
+  let says = said known.args.table.old slot e known.key.result known.args.cur known.args.mask known.requires.sound
+    known.slot_of-slot.ensures.value read known.key.is known.requires.small.0 known.requires.small.1 board p
+    known.requires.position.2 in
+  omega (known.lower-lo.ensures.value (status (outcome 6 board p)) says, status_bound (outcome 6 board p))
+
+-- And it answers in the window: the position's number is at least that bound.
+pub solve-returns-then-lo-beta-clause-unnamed-3 {𝓁} : solve-returns-then-lo-beta-clause-unnamed-3-goal {𝓁}
+solve-returns-then-lo-beta-clause-unnamed-3 known board p shows =
+  let slot = known.slot_of-slot.result in
+  let e = known.element-value.value in
+  let read : get_elem? known.args.table.old slot ≡ Some e =
+    subst (λ (t : List ℕ). get_elem? t slot ≡ Some e) known.deref-e.ensures.value known.element-value.is in
+  let says = said known.args.table.old slot e known.key.result known.args.cur known.args.mask known.requires.sound
+    known.slot_of-slot.ensures.value read known.key.is known.requires.small.0 known.requires.small.1 board p shows in
+  let least = known.lower-lo.ensures.value (status (outcome 6 board p)) says in
+  ( (λ low. absurd (omega (low, known.if-lo-beta.is, known.requires.window.0)))
+  , (λ high. least)
+  , (λ above below. absurd (omega (below, known.if-lo-beta.is)))
+  )
+
+-- `solve`, when the table's upper bound is at or below `alpha`.
+pub solve-returns-then-hi-alpha-clause-unnamed-3 {𝓁} : solve-returns-then-hi-alpha-clause-unnamed-3-goal {𝓁}
+solve-returns-then-hi-alpha-clause-unnamed-3 known board p shows =
+  let slot = known.slot_of-slot.result in
+  let e = known.element-value.value in
+  let read : get_elem? known.args.table.old slot ≡ Some e =
+    subst (λ (t : List ℕ). get_elem? t slot ≡ Some e) known.deref-e.ensures.value known.element-value.is in
+  let says = said known.args.table.old slot e known.key.result known.args.cur known.args.mask known.requires.sound
+    known.slot_of-slot.ensures.value read known.key.is known.requires.small.0 known.requires.small.1 board p shows in
+  let most = known.upper-hi.ensures.value (status (outcome 6 board p)) (status_bound (outcome 6 board p)) says in
+  ( (λ low. most)
+  , (λ high. absurd (omega (high, known.if-hi-alpha.is, known.requires.window.0)))
+  , (λ above below. absurd (omega (above, known.if-hi-alpha.is)))
+  )
+
+-- `solve`, when the two bounds meet: that is the position's number.
+pub solve-returns-then-lo-hi-clause-unnamed-3 {𝓁} : solve-returns-then-lo-hi-clause-unnamed-3-goal {𝓁}
+solve-returns-then-lo-hi-clause-unnamed-3 known board p shows =
+  let slot = known.slot_of-slot.result in
+  let e = known.element-value.value in
+  let value = status (outcome 6 board p) in
+  let read : get_elem? known.args.table.old slot ≡ Some e =
+    subst (λ (t : List ℕ). get_elem? t slot ≡ Some e) known.deref-e.ensures.value known.element-value.is in
+  let says = said known.args.table.old slot e known.key.result known.args.cur known.args.mask known.requires.sound
+    known.slot_of-slot.ensures.value read known.key.is known.requires.small.0 known.requires.small.1 board p shows in
+  let least = known.lower-lo.ensures.value value says in
+  let most = known.upper-hi.ensures.value value (status_bound (outcome 6 board p)) says in
+  let exact : known.lower-lo.result ≡ value = omega (least, most, known.if-lo-hi.is) in
+  subst (λ v. Within v known.args.alpha known.args.beta known.lower-lo.result) exact
+    (within_exact known.lower-lo.result known.args.alpha known.args.beta)
+
+-- `marked`: the code's test of a mark.
+pub marked-returns {𝓁} : marked-returns-goal {𝓁}
+marked-returns known = mark_is known.args.skip known.args.c
+
+-- `solve`, shortcut 1: a drop into column `k` completes four in a row. A win.
+pub solve-returns-then-wins-clause-unnamed-3 {𝓁} : solve-returns-then-wins-clause-unnamed-3-goal {𝓁}
+solve-returns-then-wins-clause-unnamed-3 known board p shows =
+  let cur = known.args.cur in
+  let mask = known.args.mask in
+  let n = known.loop-k.nthreat in
+  let only = known.loop-k.only in
+  let theirs = stones_other cur mask board p shows.1 shows.2 in
+  let nothing : has_four 6 board (other p) ≡ false =
+    sym (four_in_is (bit_xor cur mask) board (other p) shows.0 theirs) ∙ sym known.alignment.ensures.value
+      ∙ known.if-alignment.is in
+  let k = known.loop-k.k in
+  let won : wins board k p ≡ true =
+    sym (wins_is cur mask board p k shows known.loop-k-test.is) ∙ sym known.wins.ensures.value ∙ known.if-wins.is in
+  let value_is : status (outcome 6 board p) ≡ 2 =
+    win_now board p k nothing (omega (shows.0.0, known.loop-k-test.is)) won in
+  subst (λ v. Within v known.args.alpha known.args.beta 2) (sym value_is) (within_exact 2 known.args.alpha known.args.beta)
+
+-- `solve`, shortcut 2: the other player has two winning drops and the mover none. A loss.
+pub solve-returns-then-nthreat-ge2-clause-unnamed-3 {𝓁} : solve-returns-then-nthreat-ge2-clause-unnamed-3-goal {𝓁}
+solve-returns-then-nthreat-ge2-clause-unnamed-3 known board p shows =
+  let cur = known.args.cur in
+  let mask = known.args.mask in
+  let n = known.loop-k.nthreat in
+  let only = known.loop-k.only in
+  let theirs = stones_other cur mask board p shows.1 shows.2 in
+  let nothing : has_four 6 board (other p) ≡ false =
+    sym (four_in_is (bit_xor cur mask) board (other p) shows.0 theirs) ∙ sym known.alignment.ensures.value
+      ∙ known.if-alignment.is in
+  let k_is : known.loop-k.k ≡ 7 = omega (known.loop-k.invariant.0, known.loop-k-test.is) in
+  let scan = subst (λ x. Scan cur mask x n only) k_is known.loop-k.invariant.2 in
+  let cells_is = cells_of cur mask known.args.empty known.requires.position board p shows in
+  let value_is : status (outcome 6 board p) ≡ 0 =
+    two_threats cur mask n only known.args.empty board p shows cells_is known.if-empty-eq0.is nothing scan
+      known.if-nthreat-ge2.is in
+  subst (λ v. Within v known.args.alpha known.args.beta 0) (sym value_is) (within_exact 0 known.args.alpha known.args.beta)
+
+-- `solve`, the second loop before its first column: no column is marked.
+pub solve-loop-j-init {𝓁} : solve-loop-j-init-goal {𝓁}
+solve-loop-j-init known = (omega, marks_start known.args.cur known.args.mask known.loop-k.nthreat known.loop-k.only)
+
+-- `solve`, the second loop, one more column: full, marked for one of two reasons, or kept.
+pub solve-loop-j-preserved {𝓁} : solve-loop-j-preserved-goal {𝓁}
+solve-loop-j-preserved known =
+  let cur = known.args.cur in
+  let mask = known.args.mask in
+  let n = known.loop-k.nthreat in
+  let only = known.loop-k.only in
+  let j = known.loop-j.j in
+  let skip = known.loop-j.skip in
+  let any = known.loop-j.any in
+  let m = known.drop_cell-m.result in
+  let m_is : m ≡ cell_of mask j = known.drop_cell-m.ensures.unnamed-2 in
+  let marks = known.loop-j.invariant.1 in
+  let next : Marks cur mask n only (j + 1) known.if-m-ne0.skip known.if-m-ne0.any = elim known.if-m-ne0.branch [
+    | inl room ↦
+      let there : cell_of mask j ≢ 0 = λ gone. room.if-m-ne0.is (m_is ∙ gone) in
+      let reply : room.wins-then-m-ne0.result ≡ threat (bit_xor cur mask) (bit_or mask (cell_of mask j)) j =
+        subst (λ x. room.wins-then-m-ne0.result ≡ threat (bit_xor cur mask) (bit_or mask x) j) m_is
+          room.wins-then-m-ne0.ensures.value in
+      elim room.if-wins-then-m-ne0.branch [
+        | inl top ↦
+          marks_as cur mask n only (j + 1) (marking skip j) known.if-m-ne0.skip any known.if-m-ne0.any
+            (marks_skip cur mask n only j skip any marks there (inl (sym reply ∙ top.if-wins-then-m-ne0.is)))
+            (room.skip-is ∙ top.skip-is ∙ top.mark-skip.ensures.value) (room.any-is ∙ top.any-is)
+        | inr low ↦ elim low.if-nthreat-eq1.branch [
+            | inl one ↦ elim one.if-j-only.branch [
+                | inl off ↦
+                  marks_as cur mask n only (j + 1) (marking skip j) known.if-m-ne0.skip any known.if-m-ne0.any
+                    (marks_skip cur mask n only j skip any marks there (inr (one.if-nthreat-eq1.is, off.if-j-only.is)))
+                    (room.skip-is ∙ low.skip-is ∙ one.skip-is ∙ off.skip-is ∙ off.mark-skip-then-j-only.ensures.value)
+                    (room.any-is ∙ low.any-is ∙ one.any-is ∙ off.any-is)
+                | inr on ↦
+                  marks_as cur mask n only (j + 1) skip known.if-m-ne0.skip true known.if-m-ne0.any
+                    (marks_keep cur mask n only j skip any marks there
+                      (sym reply ∙ low.if-wins-then-m-ne0.is, (λ is_one. on.if-j-only.is)))
+                    (room.skip-is ∙ low.skip-is ∙ one.skip-is ∙ on.skip-is)
+                    (room.any-is ∙ low.any-is ∙ one.any-is ∙ on.any-is)
+              ]
+            | inr free ↦
+              marks_as cur mask n only (j + 1) skip known.if-m-ne0.skip true known.if-m-ne0.any
+                (marks_keep cur mask n only j skip any marks there
+                  (sym reply ∙ low.if-wins-then-m-ne0.is, (λ is_one. absurd (free.if-nthreat-eq1.is is_one))))
+                (room.skip-is ∙ low.skip-is ∙ free.skip-is) (room.any-is ∙ low.any-is ∙ free.any-is)
+          ]
+      ]
+    | inr full ↦
+      marks_as cur mask n only (j + 1) skip known.if-m-ne0.skip any known.if-m-ne0.any
+        (marks_full cur mask n only j skip any marks (sym m_is ∙ full.if-m-ne0.is)) full.skip-is full.any-is
+  ] in
+  ( omega (known.loop-j-test.is, known.j.is)
+  , subst (λ x. Marks cur mask n only x known.if-m-ne0.skip known.if-m-ne0.any) (sym known.j.is) next
+  )
+
+-- `solve`, shortcut 5: every column with room is marked. A loss.
+pub solve-returns-then-not-any-clause-unnamed-3 {𝓁} : solve-returns-then-not-any-clause-unnamed-3-goal {𝓁}
+solve-returns-then-not-any-clause-unnamed-3 known board p shows =
+  let cur = known.args.cur in
+  let mask = known.args.mask in
+  let n = known.loop-k.nthreat in
+  let only = known.loop-k.only in
+  let theirs = stones_other cur mask board p shows.1 shows.2 in
+  let nothing : has_four 6 board (other p) ≡ false =
+    sym (four_in_is (bit_xor cur mask) board (other p) shows.0 theirs) ∙ sym known.alignment.ensures.value
+      ∙ known.if-alignment.is in
+  let k_is : known.loop-k.k ≡ 7 = omega (known.loop-k.invariant.0, known.loop-k-test.is) in
+  let scan = subst (λ x. Scan cur mask x n only) k_is known.loop-k.invariant.2 in
+  let cells_is = cells_of cur mask known.args.empty known.requires.position board p shows in
+  let skip = known.loop-j.skip in
+  let j_is : known.loop-j.j ≡ 7 = omega (known.loop-j.invariant.0, known.loop-j-test.is) in
+  let marks : Marks cur mask n only 7 skip false =
+    subst (λ x. Marks cur mask n only x skip false) j_is
+      (subst (λ (t : Bool). Marks cur mask n only known.loop-j.j skip t) known.if-not-any.is known.loop-j.invariant.1) in
+  let value_is : status (outcome 6 board p) ≡ 0 =
+    none_left cur mask n only skip known.args.empty board p shows cells_is known.if-empty-eq0.is nothing scan marks in
+  subst (λ v. Within v known.args.alpha known.args.beta 0) (sym value_is) (within_exact 0 known.args.alpha known.args.beta)
+
+-- `solve`, shortcut 6: one or two empty cells, no winning drop for the mover, and a drop that
+-- leaves the other player none. A draw.
+pub solve-returns-then-empty-le2-clause-unnamed-3 {𝓁} : solve-returns-then-empty-le2-clause-unnamed-3-goal {𝓁}
+solve-returns-then-empty-le2-clause-unnamed-3 known board p shows =
+  let cur = known.args.cur in
+  let mask = known.args.mask in
+  let n = known.loop-k.nthreat in
+  let only = known.loop-k.only in
+  let theirs = stones_other cur mask board p shows.1 shows.2 in
+  let nothing : has_four 6 board (other p) ≡ false =
+    sym (four_in_is (bit_xor cur mask) board (other p) shows.0 theirs) ∙ sym known.alignment.ensures.value
+      ∙ known.if-alignment.is in
+  let k_is : known.loop-k.k ≡ 7 = omega (known.loop-k.invariant.0, known.loop-k-test.is) in
+  let scan = subst (λ x. Scan cur mask x n only) k_is known.loop-k.invariant.2 in
+  let cells_is = cells_of cur mask known.args.empty known.requires.position board p shows in
+  let skip = known.loop-j.skip in
+  let j_is : known.loop-j.j ≡ 7 = omega (known.loop-j.invariant.0, known.loop-j-test.is) in
+  let marks : Marks cur mask n only 7 skip true =
+    subst (λ x. Marks cur mask n only x skip true) j_is
+      (subst (λ (t : Bool). Marks cur mask n only known.loop-j.j skip t) known.if-not-any.is known.loop-j.invariant.1) in
+  let value_is : status (outcome 6 board p) ≡ 1 =
+    last_two cur mask n only skip known.args.empty board p shows cells_is known.if-empty-eq0.is known.if-empty-le2.is
+      nothing known.if-nthreat-ge2.is scan marks in
+  subst (λ v. Within v known.args.alpha known.args.beta 1) (sym value_is) (within_exact 1 known.args.alpha known.args.beta)
+
+-- `arrange`: the first order is one, and each step of the sort swaps two columns.
+pub arrange-loop-x-init {𝓁} : arrange-loop-x-init-goal {𝓁}
+arrange-loop-x-init known = (omega, centre_order, length-replicate 7 0)
+
+pub arrange-loop-y-preserved {𝓁} : arrange-loop-y-preserved-goal {𝓁}
+arrange-loop-y-preserved known =
+  let y = known.loop-y.y in
+  let order = known.loop-y.order in
+  let is_order = known.loop-y.invariant.1 in
+  let here = order_read order y known.element-order.value is_order known.loop-y.invariant.0 known.element-order.is in
+  let left = order_read order (y - 1) known.element-order-2.value is_order (omega known.loop-y.invariant.0) known.element-order-2.is in
+  let swapped : IsOrder (set (set order y known.element-order-2.value) (y - 1) known.element-order.value) =
+    subst (λ v. IsOrder (set (set order y v) (y - 1) known.element-order.value)) (sym left.0)
+      (subst (λ v. IsOrder (set (set order y (at order (y - 1))) (y - 1) v)) (sym here.0)
+        (order_swapped order y (y - 1) is_order known.loop-y.invariant.0 (omega known.loop-y.invariant.0))) in
+  ( omega (known.y.is, known.loop-y.invariant.0)
+  , swapped
+  , length-set (set known.loop-y.score y known.element-score-2.value) (y - 1) known.element-score.value
+      ∙ length-set known.loop-y.score y known.element-score-2.value ∙ known.loop-y.invariant.2)
+
+pub order_for-returns {𝓁} : order_for-returns-goal {𝓁}
+order_for-returns known = centre_order
+
+-- `solve`, the same call: its words are below 2^49.
+pub solve-solve-requires-clause-small {𝓁} : solve-solve-requires-clause-small-goal {𝓁}
+solve-solve-requires-clause-small known =
+  ( bit_xor-lt-two-pow 49 known.args.cur known.args.mask known.requires.small.0 known.requires.small.1
+  , bit_or-lt-two-pow 49 known.args.mask known.drop_cell-cell.result known.requires.small.1 known.drop_cell-cell.ensures.bound)
+
+-- `solve`, before a call for the position after a drop: its words are those of a board.
+pub solve-solve-requires-clause-position {𝓁} : solve-solve-requires-clause-position-goal {𝓁}
+solve-solve-requires-clause-position known =
+  let read = order_read known.order_for-order.result known.loop-i.i known.element-order.value known.loop-i.invariant.5 known.if-i-lt7.is known.element-order.is in
+  position_drop known.args.cur known.args.mask known.args.empty known.drop_cell-cell.result known.element-order.value
+    known.requires.position read.1 known.if-cell-ne0.is
+    (λ board fits filled. known.drop_cell-cell.ensures.unnamed-2 ∙ drop_is known.args.mask board fits filled known.element-order.value)
+
+-- `solve`, one more column. As in //bitboard, in the window from `a` to `b` that the look at the
+-- table left, and with the table: the call leaves it sound, and no call leaves it as it was.
+pub solve-loop-i-preserved {𝓁} : solve-loop-i-preserved-goal {𝓁}
+solve-loop-i-preserved known =
+  ( omega (known.if-i-lt7.is, known.i.is)
+  , elim known.if-cell-ne0.branch [
+      | inl room ↦ elim room.if-not-out.branch [
+          | inl tried ↦ elim tried.if-mine-best.branch [
+              | inl up ↦ omega (room.best-is, tried.best-is, up.best-is, tried.mine.is)
+              | inr keep ↦ omega (room.best-is, tried.best-is, keep.best-is, known.loop-i.invariant.1)
+            ]
+          | inr skipped ↦ omega (room.best-is, skipped.best-is, known.loop-i.invariant.1)
+        ]
+      | inr full ↦ omega (full.best-is, known.loop-i.invariant.1)
+    ]
+  , known.loop-i.invariant.2
+  , known.loop-i.invariant.3
+  , elim known.if-cell-ne0.branch [
+      | inl room ↦ elim room.if-not-out.branch [
+          | inl tried ↦ subst (λ (t : List ℕ). Table t) (sym (room.table-is ∙ tried.table-is)) tried.solve.ensures.kept
+          | inr skipped ↦
+            subst (λ (t : List ℕ). Table t) (sym (room.table-is ∙ skipped.table-is)) known.loop-i.invariant.4
+        ]
+      | inr full ↦ subst (λ (t : List ℕ). Table t) (sym full.table-is) known.loop-i.invariant.4
+    ]
+  , known.loop-i.invariant.5
+  , (λ board p shows.
+      let cur = known.args.cur in
+      let mask = known.args.mask in
+      let a = known.if-lo-alpha.a in
+      let b = known.if-hi-beta.b in
+      let best = known.loop-i.best in
+      let i = known.loop-i.i in
+      let c = known.element-order.value in
+      let order : ℕ → ℕ = λ k. at known.order_for-order.result k in
+      let read = order_read known.order_for-order.result i c known.loop-i.invariant.5 known.if-i-lt7.is known.element-order.is in
+      let c_small : c < 7 = read.1 in
+      let c_is : c ≡ order i = read.0 in
+      let cell = known.drop_cell-cell.result in
+      let h = length (column board c) in
+      let left = known.args.empty - 1 in
+      let cells_is = cells_of cur mask known.args.empty known.requires.position board p shows in
+      let after : ℕ → Outcome = λ k. for_other (outcome_with left 6 (play board k p) (other p)) in
+      let value : ℕ → ℕ = λ k. status (after k) in
+      let rest = best_upto 6 board value order i in
+      let before : Within rest a b best = known.loop-i.invariant.6 board p shows in
+      let cell_is : cell ≡ cond (ltb h 6) (2 ^ (c * 7 + h)) 0 =
+        known.drop_cell-cell.ensures.unnamed-2 ∙ drop_is mask board shows.0 shows.2 c in
+      let next : best_upto 6 board value order (i + 1) ≡ cond (legal 6 board c) (max (value c) rest) rest =
+        subst (λ x. best_upto 6 board value order (i + 1) ≡ cond (legal 6 board x) (max (value x) rest) rest) (sym c_is)
+          (best_upto_next 6 board value order i) in
+      let again : best_upto 6 board value order (i + 1) ≡ best_upto 6 board value order known.i.result =
+        ap (λ n. best_upto 6 board value order n) (sym known.i.is) in
+      elim known.if-cell-ne0.branch [
+        | inl room ↦
+          let landing = drop_room cell c h cell_is room.if-cell-ne0.is in
+          let legal_is : legal 6 board c ≡ true = grind only (shows.0.0, landing.0, c_small) in
+          elim room.if-not-out.branch [
+            | inl tried ↦
+              let after_drop = play board c p in
+              let theirs = outcome_with left 6 after_drop (other p) in
+              let low = tried.if-best-a.low in
+              let answer = tried.solve.result in
+              let shows_next : Shows (bit_xor cur mask) (bit_or mask cell) after_drop (other p) =
+                subst (λ m. Shows (bit_xor cur mask) (bit_or mask m) after_drop (other p)) (sym landing.1)
+                  (shows_drop cur mask board p c shows c_small landing.0) in
+              let cells_drop : left ≡ empty_cells 6 after_drop =
+                omega (empty_cells_play 6 board c p (omega (shows.0.0, c_small)) landing.0, cells_is) in
+              let low_is : low ≡ max a best = elim tried.if-best-a.branch [
+                | inl over ↦ omega (over.low-is, over.if-best-a.is)
+                | inr under ↦ omega (under.low-is, under.if-best-a.is)
+              ] in
+              let narrow : low < b = omega (low_is, known.if-best-b.is, known.loop-i.invariant.2) in
+              let called : Within (status theirs) (2 - b) (2 - low) answer =
+                subst (λ n. Within (status (outcome_with n 6 after_drop (other p))) (2 - b) (2 - low) answer) (sym cells_drop)
+                  (tried.solve.ensures.unnamed-3 after_drop (other p) shows_next) in
+              let turned : Within (2 - status theirs) low b (2 - answer) =
+                within_turned (status theirs) low b answer (status_bound theirs) tried.solve.ensures.bound narrow
+                  known.loop-i.invariant.3 called in
+              let this : Within (status (after c)) (max a best) b tried.mine.result =
+                subst (λ v. Within v (max a best) b tried.mine.result) (sym (status_for_other theirs))
+                  (subst (λ r. Within (2 - status theirs) (max a best) b r) (sym tried.mine.is)
+                    (subst (λ l. Within (2 - status theirs) l b (2 - answer)) low_is turned)) in
+              let both : Within (max (status (after c)) rest) a b (max best tried.mine.result) =
+                within_next rest (status (after c)) a b best tried.mine.result known.loop-i.invariant.2
+                  known.if-best-b.is before this in
+              let value_is : best_upto 6 board value order known.i.result ≡ max (status (after c)) rest =
+                sym again ∙ next ∙ ap (λ (t : Bool). cond t (max (value c) rest) rest) legal_is in
+              let best_is : known.if-cell-ne0.best ≡ max best tried.mine.result = elim tried.if-mine-best.branch [
+                | inl up ↦ omega (room.best-is, tried.best-is, up.best-is, up.if-mine-best.is)
+                | inr keep ↦ omega (room.best-is, tried.best-is, keep.best-is, keep.if-mine-best.is)
+              ] in
+              subst (λ v. Within v a b known.if-cell-ne0.best) (sym value_is)
+                (subst (λ r. Within (max (status (after c)) rest) a b r) (sym best_is) both)
+            | inr skipped ↦
+              let k_is : known.loop-k.k ≡ 7 = omega (known.loop-k.invariant.0, known.loop-k-test.is) in
+              let n = known.loop-k.nthreat in
+              let only = known.loop-k.only in
+              let skip = known.loop-j.skip in
+              let scan = subst (λ x. Scan cur mask x n only) k_is known.loop-k.invariant.2 in
+              let marks = known.loop-j.invariant.1 in
+              let set : marked skip c ≡ true = sym room.marked-out.ensures.value ∙ grind only (skipped.if-not-out.is) in
+              let old = marks.0 c set in
+              let loses : status (after c) ≡ 0 =
+                bad_loses cur mask n only c known.args.empty board p shows cells_is scan c_small old.1 old.2 in
+              let same : max (value c) rest ≡ rest = omega loses in
+              let value_is : best_upto 6 board value order known.i.result ≡ rest =
+                sym again ∙ next ∙ ap (λ (t : Bool). cond t (max (value c) rest) rest) legal_is ∙ same in
+              subst (λ v. Within v a b known.if-cell-ne0.best) (sym value_is)
+                (subst (λ r. Within rest a b r) (sym (room.best-is ∙ skipped.best-is)) before)
+          ]
+        | inr full ↦
+          let full_is : 6 ≤ h = drop_full cell c h cell_is full.if-cell-ne0.is in
+          let legal_is : legal 6 board c ≡ false = grind only (shows.0.0, full_is, c_small) in
+          let value_is : best_upto 6 board value order known.i.result ≡ rest =
+            sym again ∙ next ∙ ap (λ (t : Bool). cond t (max (value c) rest) rest) legal_is in
+          subst (λ v. Within v a b known.if-cell-ne0.best) (sym value_is)
+            (subst (λ r. Within rest a b r) (sym full.best-is) before)
+      ])
+  )
+
+-- `solve`, after the loop and the write: the table is the one the loop left, with one entry
+-- written. That entry is true of every position with its key, since there is only this one.
+pub solve-returns-clause-kept {𝓁} : solve-returns-clause-kept-goal {𝓁}
+solve-returns-clause-kept known =
+  let cur = known.args.cur in
+  let mask = known.args.mask in
+  let a = known.if-lo-alpha.a in
+  let b = known.if-hi-beta.b in
+  let best = known.loop-i.best in
+  let slot = known.slot_of-slot.result in
+  let entry = known.pack-deref_mut.result in
+  let kind = known.if-best-b-2.kind in
+  let stopped : (7 ≤ known.loop-i.i) ⊎ ((known.loop-i.i < 7) × (b ≤ best)) = elim known.not-then-i-lt7.branch [
+    | inl done ↦ inl done.if-i-lt7.is
+    | inr cut ↦ inr (cut.if-i-lt7.is, cut.if-best-b.is)
+  ] in
+  let answers : (d : Board) (q : Player) → Shows cur mask d q → Within (status (outcome 6 d q)) a b best =
+    λ d q shows.
+      let theirs = stones_other cur mask d q shows.1 shows.2 in
+      let nothing : has_four 6 d (other q) ≡ false =
+        sym (four_in_is (bit_xor cur mask) d (other q) shows.0 theirs) ∙ sym known.alignment.ensures.value
+          ∙ known.if-alignment.is in
+      ordered_done 6 7 known.args.empty a b best known.loop-i.i d q (λ k. at known.order_for-order.result k) shows.0.0
+        (cells_of cur mask known.args.empty known.requires.position d q shows) known.if-empty-eq0.is nothing
+        known.loop-i.invariant.2 known.loop-i.invariant.0 stopped known.loop-i.invariant.5.1 known.loop-i.invariant.5.2
+        (known.loop-i.invariant.6 d q shows) in
+  let which : ((b ≤ best) × (kind ≡ 1)) ⊎ ((best < b) × (best ≤ a) × (kind ≡ 2)) ⊎ ((best < b) × (a < best) × (kind ≡ 3)) =
+    elim known.if-best-b-2.branch [
+      | inl top ↦ inl (top.if-best-b-2.is, top.kind-is)
+      | inr under ↦ elim under.if-best-a-else-best-b.branch [
+          | inl bottom ↦ inr (inl (under.if-best-b-2.is, bottom.if-best-a-else-best-b.is, under.kind-is ∙ bottom.kind-is))
+          | inr middle ↦ inr (inr (under.if-best-b-2.is, middle.if-best-a-else-best-b.is, under.kind-is ∙ middle.kind-is))
+        ]
+    ] in
+  let true_entry : EntryOk entry =
+    entry_stored cur mask entry known.key.result a b best kind known.requires.position.0 known.requires.position.1
+      known.requires.small.0 known.requires.small.1 known.requires.position.2 known.key.is known.pack-deref_mut.ensures.value
+      known.loop-i.invariant.2 answers which in
+  let written : known.args.table.new ≡ set known.loop-i.table slot entry =
+    sym known.deref_mut.ensures.after ∙ known.end-value ∙ ap (λ (t : List ℕ). set t slot entry) known.deref_mut.ensures.before in
+  subst (λ (t : List ℕ). Table t) (sym written) (table_set known.loop-i.table slot entry known.loop-i.invariant.4 true_entry)
+
+-- And `best` answers in the window that the caller asked about, which the table had cut down.
+pub solve-returns-clause-unnamed-3 {𝓁} : solve-returns-clause-unnamed-3-goal {𝓁}
+solve-returns-clause-unnamed-3 known board p shows =
+  let cur = known.args.cur in
+  let mask = known.args.mask in
+  let alpha = known.args.alpha in
+  let beta = known.args.beta in
+  let lo = known.lower-lo.result in
+  let hi = known.upper-hi.result in
+  let a = known.if-lo-alpha.a in
+  let b = known.if-hi-beta.b in
+  let best = known.loop-i.best in
+  let slot = known.slot_of-slot.result in
+  let e = known.element-value.value in
+  let value = status (outcome 6 board p) in
+  let read : get_elem? known.args.table.old slot ≡ Some e =
+    subst (λ (t : List ℕ). get_elem? t slot ≡ Some e) known.deref-e.ensures.value known.element-value.is in
+  let says = said known.args.table.old slot e known.key.result cur mask known.requires.sound
+    known.slot_of-slot.ensures.value read known.key.is known.requires.small.0 known.requires.small.1 board p shows in
+  let least = known.lower-lo.ensures.value value says in
+  let most = known.upper-hi.ensures.value value (status_bound (outcome 6 board p)) says in
+  let a_is : a ≡ max alpha lo = elim known.if-lo-alpha.branch [
+    | inl raised ↦ omega (raised.a-is, raised.if-lo-alpha.is)
+    | inr kept ↦ omega (kept.a-is, kept.if-lo-alpha.is)
+  ] in
+  let b_is : b ≡ min beta hi = elim known.if-hi-beta.branch [
+    | inl lowered ↦ omega (lowered.b-is, lowered.if-hi-beta.is)
+    | inr kept ↦ omega (kept.b-is, kept.if-hi-beta.is)
+  ] in
+  let stopped : (7 ≤ known.loop-i.i) ⊎ ((known.loop-i.i < 7) × (b ≤ best)) = elim known.not-then-i-lt7.branch [
+    | inl done ↦ inl done.if-i-lt7.is
+    | inr cut ↦ inr (cut.if-i-lt7.is, cut.if-best-b.is)
+  ] in
+  let theirs = stones_other cur mask board p shows.1 shows.2 in
+  let nothing : has_four 6 board (other p) ≡ false =
+    sym (four_in_is (bit_xor cur mask) board (other p) shows.0 theirs) ∙ sym known.alignment.ensures.value
+      ∙ known.if-alignment.is in
+  let inside : Within value a b best =
+    ordered_done 6 7 known.args.empty a b best known.loop-i.i board p (λ k. at known.order_for-order.result k) shows.0.0
+      (cells_of cur mask known.args.empty known.requires.position board p shows) known.if-empty-eq0.is nothing
+      known.loop-i.invariant.2 known.loop-i.invariant.0 stopped known.loop-i.invariant.5.1 known.loop-i.invariant.5.2
+      (known.loop-i.invariant.6 board p shows) in
+  within_narrow value alpha beta lo hi best least most
+    (subst (λ x. Within value x (min beta hi) best) a_is (subst (λ y. Within value a y best) b_is inside))
+
+-- `winning_move`, a drop that completes four.
+pub winning_move-returns-then-wins-clause-unnamed-3 {𝓁} : winning_move-returns-then-wins-clause-unnamed-3-goal {𝓁}
+winning_move-returns-then-wins-clause-unnamed-3 known board p shows nothing =
+  let k = known.loop-k.k in
+  let won : wins board k p ≡ true =
+    sym (wins_is known.args.cur known.args.mask board p k shows known.loop-k-test.is) ∙ sym known.wins.ensures.value
+      ∙ known.if-wins.is in
+  answer_now board p k known.loop-k-test.is won
+
+-- `winning_move`, before it asks about a drop: the words after the drop are those of a board.
+pub winning_move-solve-theirs-requires-clause-position {𝓁} : winning_move-solve-theirs-requires-clause-position-goal {𝓁}
+winning_move-solve-theirs-requires-clause-position known =
+  let read = order_read known.arrange-order.result known.loop-i.i known.element-order.value known.loop-i.invariant.2 known.loop-i-test.is known.element-order.is in
+  position_drop known.args.cur known.args.mask known.args.empty known.drop_cell-cell.result known.element-order.value
+    known.requires.position read.1 known.if-cell-ne0.is
+    (λ board fits filled. known.drop_cell-cell.ensures.unnamed-2 ∙ drop_is known.args.mask board fits filled known.element-order.value)
+
+-- What a call about the drop into the cell `cell` of column `c` says by the rules: the drop is legal, and
+-- the answer is about the outcome for the other player after it.
+pub asked : (cur mask cell c answer : ℕ) (board : Board) (p : Player) → Shows cur mask board p → c < 7
+    → cell ≡ cell_of mask c → cell ≢ 0
+    → ((b : Board) (q : Player) → Shows (bit_xor cur mask) (bit_or mask cell) b q
+        → Within (status (outcome 6 b q)) 0 1 answer)
+    → (legal 6 board c ≡ true) × Within (status (outcome 6 (play board c p) (other p))) 0 1 answer
+asked cur mask cell c answer board p shows inside cell_word there says =
+  let h = length (column board c) in
+  let cell_is : cell ≡ cond (ltb h 6) (2 ^ (c * 7 + h)) 0 = cell_word ∙ drop_is mask board shows.0 shows.2 c in
+  let landing = drop_room cell c h cell_is there in
+  let legal_is : legal 6 board c ≡ true = grind only (shows.0.0, landing.0, inside) in
+  let shows_next : Shows (bit_xor cur mask) (bit_or mask cell) (play board c p) (other p) =
+    subst (λ m. Shows (bit_xor cur mask) (bit_or mask m) (play board c p) (other p)) (sym landing.1)
+      (shows_drop cur mask board p c shows inside landing.0) in
+  (legal_is, says (play board c p) (other p) shows_next)
+
+-- `winning_move`, a drop after which the other player has lost.
+pub winning_move-returns-then-theirs-eq0-clause-unnamed-3 {𝓁} : winning_move-returns-then-theirs-eq0-clause-unnamed-3-goal {𝓁}
+winning_move-returns-then-theirs-eq0-clause-unnamed-3 known board p shows nothing =
+  let c = known.element-order.value in
+  let read = order_read known.arrange-order.result known.loop-i.i known.element-order.value known.loop-i.invariant.2 known.loop-i-test.is known.element-order.is in
+  let found = asked known.args.cur known.args.mask known.drop_cell-cell.result c known.solve-theirs.result board p shows
+    read.1 known.drop_cell-cell.ensures.unnamed-2 known.if-cell-ne0.is known.solve-theirs.ensures.unnamed-3 in
+  answer_found board p c read.1 found.0 (omega (found.1.0 (omega known.if-theirs-eq0.is), known.if-theirs-eq0.is))
+
+-- `winning_move`, one more column that does not win.
+pub winning_move-loop-i-preserved {𝓁} : winning_move-loop-i-preserved-goal {𝓁}
+winning_move-loop-i-preserved known =
+  ( omega (known.loop-i-test.is, known.i.is)
+  , elim known.if-cell-ne0.branch [
+      | inl room ↦ subst (λ (t : List ℕ). Table t) (sym room.table-is) room.solve-theirs.ensures.kept
+      | inr full ↦ subst (λ (t : List ℕ). Table t) (sym full.table-is) known.loop-i.invariant.1
+    ]
+  , known.loop-i.invariant.2
+  , (λ board p shows k below is_legal.
+      let c = known.element-order.value in
+      let i = known.loop-i.i in
+      let order : ℕ → ℕ = λ n. at known.arrange-order.result n in
+      let read = order_read known.arrange-order.result known.loop-i.i known.element-order.value known.loop-i.invariant.2 known.loop-i-test.is known.element-order.is in
+      let c_is : c ≡ order i = read.0 in
+      let cases : (k ≡ i) ⊎ (k < i) = omega (below, known.i.is) in
+      elim cases [
+        | inl last ↦
+          let k_is : order k ≡ c = ap order last ∙ sym c_is in
+          let legal_c : legal 6 board c ≡ true = subst (λ x. legal 6 board x ≡ true) k_is is_legal in
+          elim known.if-cell-ne0.branch [
+            | inl room ↦
+              let found = asked known.args.cur known.args.mask known.drop_cell-cell.result c room.solve-theirs.result board p shows
+                read.1 known.drop_cell-cell.ensures.unnamed-2 room.if-cell-ne0.is room.solve-theirs.ensures.unnamed-3 in
+              let more : 1 ≤ room.solve-theirs.result = omega room.if-theirs-eq0.is in
+              subst (λ x. 1 ≤ status (outcome 6 (play board x p) (other p))) (sym k_is) (omega (more, found.1.1 more))
+            | inr full ↦
+              let h = length (column board c) in
+              let cell_is : known.drop_cell-cell.result ≡ cond (ltb h 6) (2 ^ (c * 7 + h)) 0 =
+                known.drop_cell-cell.ensures.unnamed-2 ∙ drop_is known.args.mask board shows.0 shows.2 c in
+              let full_is : 6 ≤ h = drop_full known.drop_cell-cell.result c h cell_is full.if-cell-ne0.is in
+              absurd (grind only (legal_c, full_is))
+          ]
+        | inr before ↦ known.loop-i.invariant.3 board p shows k before is_legal
+      ])
+  )
+
+-- `winning_move`, after the last column: no drop wins.
+pub winning_move-returns-clause-unnamed-3 {𝓁} : winning_move-returns-clause-unnamed-3-goal {𝓁}
+winning_move-returns-clause-unnamed-3 known board p shows nothing =
+  let cells_is = cells_of known.args.cur known.args.mask known.args.empty known.requires.position board p shows in
+  answer_none board p shows.0.0 (omega (cells_is, known.requires.room)) nothing
+    (λ c inside is_legal.
+      let place = known.loop-i.invariant.2.2 c inside in
+      let there : legal 6 board (at known.arrange-order.result place.0) ≡ true = subst (λ x. legal 6 board x ≡ true) (sym place.2) is_legal in
+      subst (λ x. 1 ≤ status (outcome 6 (play board x p) (other p))) place.2
+        (known.loop-i.invariant.3 board p shows place.0 (omega (place.1, known.loop-i-test.is)) there))

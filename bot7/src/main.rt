@@ -1,0 +1,95 @@
+//! A Connect Four bot for the 7×6 board that moves first and always wins. `main`'s contract says so:
+//! whatever its input is, what it reads and writes is a match in which the bot is winning after every
+//! drop, and in which a game ends only when the bot has four in a row. `specs/Lib.antt` has those words,
+//! on top of the rules in `//spec`.
+//!
+//! It writes one digit from 1 to 7 for each of its drops, and reads one for each of yours. It ignores any
+//! other byte, and a digit of a full column. It draws no board: `play.py` does.
+//!
+//! Before its first drop it searches the empty board, which takes minutes. It keeps the table of that
+//! search, so its later answers are quick, and it starts the next game with the same first drop.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use std::io;
+
+use engine7::{alignment, drop_cell, winning_move};
+
+ghost { use Rattle.connect_four.specs as rules };
+ghost { use Rattle.connect_four_play.specs as play };
+ghost { use Rattle.connect_four_table7.specs as memo };
+
+const INPUT: u32 = 0;
+const OUTPUT: u32 = 1;
+
+/// The match. `opening` is a winning drop into the empty board.
+fn serve(table: &mut Vec<u64>, opening: usize) -> u8
+    requires sound { memo.Table table.old }
+    requires small { opening < 7 }
+    requires wins { play.Answer 6 (rules.empty 7) rules.first opening }
+    requires io { io.old ≡ [] }
+    always io { specs.Own specs.Playing io.log }
+    ensures io { specs.Exits result io.new }
+{
+    // The position as in //engine7: the discs of the player to move, all discs, the empty cells.
+    let mut cur: u64 = 0;
+    let mut mask: u64 = 0;
+    let mut empty: u8 = 42;
+    // The bot's next drop, which wins.
+    let mut c = opening;
+    'turn: loop {
+        let digit = [49 + c as u8];
+        match io::write(OUTPUT, &digit) {
+            Ok(1) => {}
+            _ => return 1,
+        }
+        let cell = drop_cell(mask, c);
+        cur = cur ^ mask;
+        mask = mask | cell;
+        empty -= 1;
+        if alignment(cur ^ mask) {
+            // Four in a row: the next game.
+            cur = 0;
+            mask = 0;
+            empty = 42;
+            c = opening;
+            continue;
+        }
+        let mut heard = [0u8; 1];
+        'listen: loop {
+            match io::read(INPUT, &mut heard) {
+                Ok(0) => return 0,
+                Ok(_) => {}
+                Err(_) => return 1,
+            }
+            let byte = heard[0];
+            if byte >= 49 && byte < 56 {
+                let there = drop_cell(mask, (byte - 49) as usize);
+                if there != 0 {
+                    cur = cur ^ mask;
+                    mask = mask | there;
+                    empty -= 1;
+                    break;
+                }
+            }
+        }
+        c = winning_move(table, cur, mask, empty);
+        if c == 7 {
+            return 2;
+        }
+    }
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own specs.Playing io.log }
+    ensures io { specs.Exits result (specs.all_calls io.log) }
+{
+    let mut table = vec![0u64; 67108864];
+    let opening = winning_move(&mut table, 0, 0, 42);
+    if opening == 7 {
+        return 2;
+    }
+    serve(&mut table, opening)
+}

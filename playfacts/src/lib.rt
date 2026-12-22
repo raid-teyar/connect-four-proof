@@ -1,0 +1,2 @@
+//! This crate has no code. `specs/Lib.antt` has facts about the rules that the bot's proofs need: what
+//! it means that a drop wins, and that a player who is winning stays so whatever the other one does.

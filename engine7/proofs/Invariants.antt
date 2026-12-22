@@ -1,0 +1,66 @@
+-- What the loops keep true, and the numbers that show that they and `solve` end.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.engine7.crate.given use arrange-given, solve-given, winning_move-given
+use Rattle.connect_four.specs as rules
+from Rattle.connect_four_bits7.specs use Shows
+from Rattle.connect_four_facts.specs use Within
+from Rattle.connect_four_play.specs use IsOrder, at
+from Rattle.connect_four_search.specs use best_upto
+from Rattle.connect_four_short7.specs use Marks, Scan
+from Rattle.connect_four_table7.specs use Table
+from RattleGenerated.Prelude use
+    Bool, List, length, true, min, ℕ, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from RattleOwnership.References use MutValue
+
+-- The window from `a` to `b` is the one left after the look at the table. So far, `best` answers,
+-- in that window, for the best outcome of a legal drop into one of the first `i` columns of
+-- the position's order. And every entry of the table is still true.
+-- The two loops before the search: what `short.Scan` says of the columns left of `k`, and what
+-- `short.Marks` says of the columns left of `j`.
+abbrev pub solve {𝓁} : solve-given {𝓁, _}
+solve = record {
+  loop-k = λ now. (now.k ≤ 7) × (now.nthreat ≤ 2) × Scan now.cur now.mask now.k now.nthreat now.only;
+  loop-k-measure = λ now. 7 - now.k;
+  loop-j = λ now. (now.j ≤ 7) × Marks now.cur now.mask now.nthreat now.only now.j now.skip now.any;
+  loop-j-measure = λ now. 7 - now.j;
+  loop-i = λ now. (now.i ≤ 7) × (now.best ≤ 2) × (now.a < now.b) × (now.b ≤ 2)
+    × Table now.table.old × IsOrder now.order
+    × ((board : rules.Board) (player : rules.Player) → Shows now.cur now.mask board player
+      → Within
+          (best_upto 6 board
+            (λ c. rules.status (rules.for_other (rules.outcome_with (now.empty - 1) 6 (rules.play board c player) (rules.other player))))
+            (λ k. at now.order k) now.i)
+          now.a now.b now.best);
+  loop-i-measure = λ now. 7 - now.i;
+}
+
+-- `arrange`: the list of columns stays an order, whatever the scores are.
+abbrev pub arrange {𝓁} : arrange-given {𝓁, _}
+arrange = record {
+  loop-x = λ now. (now.x ≤ 7) × IsOrder now.order × (length now.score ≡ 7);
+  loop-x-measure = λ now. 7 - now.x;
+  loop-n = λ now. (now.n ≤ 7) × IsOrder now.order × (length now.score ≡ 7);
+  loop-n-measure = λ now. 7 - now.n;
+  loop-y = λ now. (now.y < 7) × IsOrder now.order × (length now.score ≡ 7);
+  loop-y-measure = λ now. now.y;
+}
+
+-- `winning_move`: no drop so far completes four, or that is not said, since nothing rests on it. Then,
+-- after a drop into any of the first `i` columns of the order, the other player has not lost.
+abbrev pub winning_move {𝓁} : winning_move-given {𝓁, _}
+winning_move = record {
+  loop-k = λ now. now.k ≤ 7;
+  loop-k-measure = λ now. 7 - now.k;
+  loop-i = λ now. (now.i ≤ 7) × Table now.table.old × IsOrder now.order
+    × ((board : rules.Board) (player : rules.Player) → Shows now.cur now.mask board player
+      → (k : ℕ) → k < now.i → rules.legal 6 board (at now.order k) ≡ true
+      → 1 ≤ rules.status (rules.outcome 6 (rules.play board (at now.order k) player) (rules.other player)));
+  loop-i-measure = λ now. 7 - now.i;
+}
+
+-- A call of `solve` is for a board with one empty cell fewer, so the calls are at most 42 deep.
+abbrev pub solve-size : MutValue (List ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+solve-size table cur mask empty alpha beta = empty

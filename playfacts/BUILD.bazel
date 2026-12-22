@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Facts about winning drops, by the rules in //spec, for the 7×6 bot. Nothing here is trusted: every
+# line is a lemma that the proof checker has read, or the proofs' vocabulary.
+rattle_library(
+    name = "connect_four_play",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//bitfacts7:connect_four_bits7",
+        "//facts:connect_four_facts",
+        "//searchfacts:connect_four_search",
+        "//shortfacts7:connect_four_short7",
+        "//spec:connect_four",
+    ],
+)

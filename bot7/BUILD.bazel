@@ -1,0 +1,18 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# A bot for the 7×6 board that moves first and always wins. `main`'s contract is about every byte
+# that it reads and writes: specs/Lib.antt says what it promises, with the rules of //spec.
+rattle_binary(
+    name = "bot7",
+    o3 = True,
+    deps = [
+        "//bitfacts7:connect_four_bits7",
+        "//engine7:engine7",
+        "//facts:connect_four_facts",
+        "//playfacts:connect_four_play",
+        "//shortfacts7:connect_four_short7",
+        "//spec:connect_four",
+        "//tablefacts7:connect_four_table7",
+        "@rattle//library/std",
+    ],
+)

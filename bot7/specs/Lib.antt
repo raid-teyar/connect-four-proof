@@ -1,0 +1,84 @@
+-- What the bot promises, on top of the rules in //spec. `main`'s contract names `Playing` and
+-- `Exits` from this file, so the claim rests on what is written here. It has three parts: a match, what
+-- it means that the bot is winning, and how both show in what the program reads and writes.
+--
+-- The bot plays `first` and the other side, you, plays `second`, on the board with 7 columns of 6 cells.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.connect_four.specs use Board, empty, empty_cells, first, game_outcome, has_four, legal, loss, outcome, play, second, win
+pub from Rattle.std.specs.System.Io use Own, all_calls
+from Rattle.std.specs.System.Io use Exchange, bytes_in, bytes_out, is_transfer
+from RattleIntegers.Integer use negsuc, pos
+from RattleLanguage.Options use all
+from std.Bool use Bool, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+-- A MATCH
+
+-- Whose turn it is.
+pub data Turn : Type 0 where
+  bot : Turn
+  you : Turn
+
+-- The byte that stands for a drop into column `c`: the characters `1` to `7`, from left to right.
+abbrev pub digit : ℕ → ℕ
+digit c = 49 + c
+
+-- `Match written read board turn`: the bytes that the program wrote so far and those that it read
+-- are those of a match, that is of one game after another, which has now come to this board and turn.
+pub data Match : List ℕ → List ℕ → Board → Turn → Type 0 where
+  -- A match starts with an empty board, and the bot goes first.
+  start : Match [] [] (empty 7) bot
+  -- The bot makes a legal drop by writing its digit.
+  drop : (written read : List ℕ) (board : Board) (c : ℕ) → Match written read board bot
+      → legal 6 board c ≡ true
+      → Match (written ++ [ digit c ]) read (play board c first) you
+  -- You make any legal drop by sending its digit, unless the bot has just won.
+  reply : (written read : List ℕ) (board : Board) (c : ℕ) → Match written read board you
+      → has_four 6 board first ≡ false → legal 6 board c ≡ true
+      → Match written (read ++ [ digit c ]) (play board c second) bot
+  -- A byte that is no legal drop changes nothing.
+  ignored : (written read : List ℕ) (board : Board) (byte : ℕ) → Match written read board you
+      → has_four 6 board first ≡ false → ((c : ℕ) → legal 6 board c ≡ true → byte ≢ digit c)
+      → Match written (read ++ [ byte ]) board you
+  -- A game ends when the bot has four in a row, and only then. The next one starts at once.
+  again : (written read : List ℕ) (board : Board) → Match written read board you
+      → has_four 6 board first ≡ true
+      → Match written read (empty 7) bot
+
+-- WINNING
+
+-- The bot wins from here if it plays as well as it can, whatever you do.
+abbrev pub Winning : Board → Turn → Type 0
+Winning board bot = outcome 6 board first ≡ win
+Winning board you = outcome 6 board second ≡ loss
+
+-- WHAT THE PROGRAM DOES
+
+-- It reads from its standard input, writes to its standard output, and makes no other system call.
+abbrev pub is_playing : Exchange → Bool
+is_playing call = is_transfer "read" 0 call || is_transfer "write" 1 call
+
+-- At every moment of a run: what it wrote and read is a match, in which the bot is winning, you
+-- don't have four in a row, and the board is not full unless the bot has four.
+abbrev pub Playing : List Exchange → Type 0
+Playing calls = (all is_playing calls ≡ true)
+  × ((board : Board) × (turn : Turn) × Match (bytes_out 1 calls) (bytes_in 0 calls) board turn
+    × Winning board turn
+    × (has_four 6 board second ≡ false)
+    × (has_four 6 board first ≡ false → empty_cells 6 board ≢ 0))
+
+abbrev pub EndsWith : List Exchange → (Exchange → Type 0) → Type 0
+EndsWith calls Holds = (earlier : List Exchange) × (last : Exchange) × (earlier ++ [ last ] ≡ calls) × Holds last
+
+-- It ends in three ways only. With status 0: the input has ended. With status 1: a call failed, or a
+-- write took no byte. With status 2: it has done nothing, because the first player can't win the
+-- empty board. So a run that has written one digit never ends that way.
+abbrev pub Exits : (status : ℕ) → List Exchange → Type 0
+Exits status calls =
+  ((status ≡ 0) × EndsWith calls (λ last. (is_transfer "read" 0 last ≡ true) × (last.result ≡ pos 0)))
+  ⊎ ((status ≡ 1) × EndsWith calls (λ last.
+      ((error : ℕ) × (last.result ≡ negsuc error)) ⊎ ((is_transfer "write" 1 last ≡ true) × (last.result ≡ pos 0))))
+  ⊎ ((status ≡ 2) × (calls ≡ []) × (game_outcome 7 6 ≢ win))

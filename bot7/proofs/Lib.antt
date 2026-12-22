@@ -1,0 +1,215 @@
+-- Answers to the goals that the default tactic leaves: twelve in `serve` and five in `main`. What they
+-- rest on is in States.antt: what is true at each moment, and what one read, write or drop does to it.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+mod Guarantee
+mod States
+
+from Prim.Native.Nat use bit_or, bit_xor, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.bot7.crate.needs use
+    main-returns-goal, main-returns-then-opening-eq7-goal, main-serve-requires-goal,
+    main-winning_move-opening-requires-clause-position-goal, main-winning_move-opening-requires-clause-sound-goal,
+    serve-listen-init-goal, serve-listen-preserved-goal, serve-read-always-goal, serve-returns-in-Err-goal,
+    serve-returns-then-c-eq7-goal, serve-turn-init-goal, serve-turn-preserved-2-goal, serve-turn-preserved-goal,
+    serve-winning_move-c-requires-clause-position-goal, serve-winning_move-c-requires-clause-room-goal,
+    serve-winning_move-c-requires-clause-small-goal, serve-write-always-goal
+from Rattle.bot7.crate.proofs.States use
+    Dropped, Heard, Ready, Replied, Said, Waiting, ReadAnswer, dropped_now, failed_read, heard_now, not_a_drop,
+     read_keeps, ready_again, ready_at_first, ready_next, replied_now, replied_position, replied_room,
+    said_now, waiting_if, words_small, write_keeps
+from Rattle.connect_four.specs use Board, Player, empty, first, has_four, other, outcome, second, win
+from Rattle.connect_four_bits7.specs use Shows, cell_of, four_in, four_in_is, shows_empty
+from Rattle.connect_four_play.specs use Answer, answer_wins
+from Rattle.connect_four_table7.specs use Position, Table, position_empty, table_new
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.std.specs.System.Io use Reads, Writes, bytes_read, count_of
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.List use get_elem?, length, take
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (auto)
+
+-- `serve`, before the first drop.
+pub serve-turn-init {𝓁} : serve-turn-init-goal {𝓁}
+serve-turn-init known =
+  (ready_at_first known.io.old known.args.opening known.requires.io known.requires.plain.small known.requires.plain.wins, (omega, omega), known.requires.plain.sound)
+
+-- The write of the bot's digit keeps the promise.
+pub serve-write-always {𝓁} : serve-write-always-goal {𝓁}
+serve-write-always known = own_steps λ after. write_keeps _ _ _ _ _ _ known.turn.invariant.0
+
+
+-- After the write and the drop on the words. The code asks them for four in a row: if there is none,
+-- it is your turn, and if there is, the next game starts.
+pub serve-turn-preserved {𝓁} : serve-turn-preserved-goal {𝓁}
+serve-turn-preserved known =
+  let cur = known.turn.cur in
+  let mask = known.turn.mask in
+  let cell = known.drop_cell-cell.result in
+  let said = said_now known.turn.io known.write.io cur mask known.turn.empty known.turn.c known.in-Ok.field-0 known.write.result
+    known.turn.invariant.0 known.write.ensures.io known.in-Ok.is known.if-write-eq1.is in
+  let state = dropped_now known.write.io cur mask known.turn.empty known.turn.c cell known.cur.result known.mask.result
+    known.empty.result said known.drop_cell-cell.ensures.unnamed-2 known.cur.is known.mask.is known.empty.is in
+  let four = sym known.alignment.ensures.value ∙ known.if-alignment.is in
+  ( ready_again known.write.io known.cur.result known.mask.result known.empty.result known.args.opening state four
+      known.requires.plain.small known.requires.plain.wins
+  , (omega, omega)
+  , known.turn.invariant.2)
+
+pub serve-listen-init {𝓁} : serve-listen-init-goal {𝓁}
+serve-listen-init known =
+  let cur = known.turn.cur in
+  let mask = known.turn.mask in
+  let cell = known.drop_cell-cell.result in
+  let said = said_now known.turn.io known.write.io cur mask known.turn.empty known.turn.c known.in-Ok.field-0 known.write.result
+    known.turn.invariant.0 known.write.ensures.io known.in-Ok.is known.if-write-eq1.is in
+  let state = dropped_now known.write.io cur mask known.turn.empty known.turn.c cell known.cur.result known.mask.result
+    known.empty.result said known.drop_cell-cell.ensures.unnamed-2 known.cur.is known.mask.is known.empty.is in
+  let small = words_small cur mask cell known.turn.invariant.1 known.drop_cell-cell.ensures.bound in
+  ( waiting_if known.write.io known.cur.result known.mask.result known.empty.result state
+      (sym known.alignment.ensures.value ∙ known.if-alignment.is)
+  , (omega (known.cur.is, small.0), omega (known.mask.is, small.1))
+  , known.turn.invariant.2
+  , refl)
+
+-- The read keeps the promise, whatever byte came or none.
+pub serve-read-always {𝓁} : serve-read-always-goal {𝓁}
+serve-read-always known = own_steps λ after. λ it. read_keeps known.listen.io after known.cur.result known.mask.result known.empty.result
+  known.listen.invariant.0 (subst (λ n. Reads 0 n known.listen.io after) known.listen.invariant.3 it)
+
+pub serve-returns-in-Err {𝓁} : serve-returns-in-Err-goal {𝓁}
+serve-returns-in-Err known =
+  let (it, starts, answer) = known.read.ensures.io in
+  record { plain = tt; io = failed_read _ _ _ known.read.result known.in-Err-read.field-0 it answer known.in-Err-read.is }
+
+-- The byte is no legal drop, so it is still your turn.
+pub serve-listen-preserved {𝓁} : serve-listen-preserved-goal {𝓁}
+serve-listen-preserved known =
+  let cur = known.cur.result in
+  let mask = known.mask.result in
+  let empties = known.empty.result in
+  let byte = known.element-heard.value in
+  let read : ReadAnswer known.listen.io known.read.io 1 known.borrow-read.new known.read.result =
+    subst (λ n. ReadAnswer known.listen.io known.read.io n known.borrow-read.new known.read.result) known.listen.invariant.3 known.read.ensures.io in
+  let heard = heard_now known.listen.io known.read.io cur mask empties known.in-Ok-read.field-0 byte known.borrow-read.new
+    known.read.result known.listen.invariant.0 read known.in-Ok-read.is known.in_default.is.0 known.element-heard.is in
+  let no_drop : 49 ≤ byte → byte < 56 → cell_of mask (byte - 49) ≡ 0 = λ low high.
+    elim known.after-if-byte-ge49.branch [
+      | inl full ↦ sym full.drop_cell-there.ensures.unnamed-2 ∙ full.if-there-ne0.is
+      | inr outside ↦ elim outside.not-then-byte-ge49.branch [
+          | inl under ↦ absurd (omega (under.if-byte-ge49.is, low))
+          | inr over ↦ absurd (omega (over.if-byte-lt56.is, high))
+        ]
+    ] in
+  ( not_a_drop known.read.io cur mask empties byte heard no_drop
+  , known.listen.invariant.1
+  , known.listen.invariant.2
+  , known.read.ensures.plain.same_length ∙ known.listen.invariant.3)
+
+-- The byte is a legal drop, and the words have it: what `winning_move` asks for, and what its answer means.
+pub serve-winning_move-c-requires-clause-small {𝓁} : serve-winning_move-c-requires-clause-small-goal {𝓁}
+serve-winning_move-c-requires-clause-small known =
+  let small = words_small known.cur.result known.mask.result known.drop_cell-there.result known.listen.invariant.1
+    known.drop_cell-there.ensures.bound in
+  (omega (known.cur-2.is, small.0), omega (known.mask-2.is, small.1))
+
+pub serve-winning_move-c-requires-clause-position {𝓁} : serve-winning_move-c-requires-clause-position-goal {𝓁}
+serve-winning_move-c-requires-clause-position known =
+  let cur = known.cur.result in
+  let mask = known.mask.result in
+  let empties = known.empty.result in
+  let byte = known.element-heard.value in
+  let read : ReadAnswer known.listen.io known.read.io 1 known.borrow-read.new known.read.result =
+    subst (λ n. ReadAnswer known.listen.io known.read.io n known.borrow-read.new known.read.result) known.listen.invariant.3 known.read.ensures.io in
+  let heard = heard_now known.listen.io known.read.io cur mask empties known.in-Ok-read.field-0 byte known.borrow-read.new
+    known.read.result known.listen.invariant.0 read known.in-Ok-read.is known.in_default.is.0 known.element-heard.is in
+  let state = replied_now known.read.io cur mask empties byte known.drop_cell-there.result known.cur-2.result known.mask-2.result
+    known.empty-2.result heard known.if-byte-ge49.is known.if-byte-lt56.is known.drop_cell-there.ensures.unnamed-2
+    known.if-there-ne0.is known.cur-2.is known.mask-2.is known.empty-2.is in
+  replied_position known.read.io known.cur-2.result known.mask-2.result known.empty-2.result state
+
+pub serve-winning_move-c-requires-clause-room {𝓁} : serve-winning_move-c-requires-clause-room-goal {𝓁}
+serve-winning_move-c-requires-clause-room known =
+  let cur = known.cur.result in
+  let mask = known.mask.result in
+  let empties = known.empty.result in
+  let byte = known.element-heard.value in
+  let read : ReadAnswer known.listen.io known.read.io 1 known.borrow-read.new known.read.result =
+    subst (λ n. ReadAnswer known.listen.io known.read.io n known.borrow-read.new known.read.result) known.listen.invariant.3 known.read.ensures.io in
+  let heard = heard_now known.listen.io known.read.io cur mask empties known.in-Ok-read.field-0 byte known.borrow-read.new
+    known.read.result known.listen.invariant.0 read known.in-Ok-read.is known.in_default.is.0 known.element-heard.is in
+  let state = replied_now known.read.io cur mask empties byte known.drop_cell-there.result known.cur-2.result known.mask-2.result
+    known.empty-2.result heard known.if-byte-ge49.is known.if-byte-lt56.is known.drop_cell-there.ensures.unnamed-2
+    known.if-there-ne0.is known.cur-2.is known.mask-2.is known.empty-2.is in
+  replied_room known.read.io known.cur-2.result known.mask-2.result known.empty-2.result state
+
+pub serve-returns-then-c-eq7 {𝓁} : serve-returns-then-c-eq7-goal {𝓁}
+serve-returns-then-c-eq7 known =
+  let cur = known.cur.result in
+  let mask = known.mask.result in
+  let empties = known.empty.result in
+  let byte = known.element-heard.value in
+  let read : ReadAnswer known.listen.io known.read.io 1 known.borrow-read.new known.read.result =
+    subst (λ n. ReadAnswer known.listen.io known.read.io n known.borrow-read.new known.read.result) known.listen.invariant.3 known.read.ensures.io in
+  let heard = heard_now known.listen.io known.read.io cur mask empties known.in-Ok-read.field-0 byte known.borrow-read.new
+    known.read.result known.listen.invariant.0 read known.in-Ok-read.is known.in_default.is.0 known.element-heard.is in
+  let state = replied_now known.read.io cur mask empties byte known.drop_cell-there.result known.cur-2.result known.mask-2.result
+    known.empty-2.result heard known.if-byte-ge49.is known.if-byte-lt56.is known.drop_cell-there.ensures.unnamed-2
+    known.if-there-ne0.is known.cur-2.is known.mask-2.is known.empty-2.is in
+  let next = ready_next known.read.io known.cur-2.result known.mask-2.result known.empty-2.result known.winning_move-c.result state in
+  absurd ((next known.winning_move-c.ensures.bound known.winning_move-c.ensures.unnamed-3).0 known.if-c-eq7.is)
+
+pub serve-turn-preserved-2 {𝓁} : serve-turn-preserved-2-goal {𝓁}
+serve-turn-preserved-2 known =
+  let cur = known.cur.result in
+  let mask = known.mask.result in
+  let empties = known.empty.result in
+  let byte = known.element-heard.value in
+  let read : ReadAnswer known.listen.io known.read.io 1 known.borrow-read.new known.read.result =
+    subst (λ n. ReadAnswer known.listen.io known.read.io n known.borrow-read.new known.read.result) known.listen.invariant.3 known.read.ensures.io in
+  let heard = heard_now known.listen.io known.read.io cur mask empties known.in-Ok-read.field-0 byte known.borrow-read.new
+    known.read.result known.listen.invariant.0 read known.in-Ok-read.is known.in_default.is.0 known.element-heard.is in
+  let state = replied_now known.read.io cur mask empties byte known.drop_cell-there.result known.cur-2.result known.mask-2.result
+    known.empty-2.result heard known.if-byte-ge49.is known.if-byte-lt56.is known.drop_cell-there.ensures.unnamed-2
+    known.if-there-ne0.is known.cur-2.is known.mask-2.is known.empty-2.is in
+  let next = ready_next known.read.io known.cur-2.result known.mask-2.result known.empty-2.result known.winning_move-c.result state in
+  let small = words_small cur mask known.drop_cell-there.result known.listen.invariant.1 known.drop_cell-there.ensures.bound in
+  ( (next known.winning_move-c.ensures.bound known.winning_move-c.ensures.unnamed-3).1
+  , (omega (known.cur-2.is, small.0), omega (known.mask-2.is, small.1))
+  , known.winning_move-c.ensures.kept)
+
+-- `main`: two zero words are the empty board, and a new table says nothing.
+pub main-winning_move-opening-requires-clause-position {𝓁} : main-winning_move-opening-requires-clause-position-goal {𝓁}
+main-winning_move-opening-requires-clause-position known = position_empty
+
+pub main-winning_move-opening-requires-clause-sound {𝓁} : main-winning_move-opening-requires-clause-sound-goal {𝓁}
+main-winning_move-opening-requires-clause-sound known =
+  table_new known.vec!from_zero-table.result known.vec!from_zero-table.ensures.elements
+
+-- Neither player has four on the empty board.
+pub none_on_empty : has_four 6 (empty 7) (other first) ≡ false
+none_on_empty = sym (four_in_is 0 (empty 7) second (shows_empty second).0 (shows_empty second).1)
+
+-- No drop wins the empty board, so the first player can't, and nothing was read or written.
+pub main-returns-then-opening-eq7 {𝓁} : main-returns-then-opening-eq7-goal {𝓁}
+main-returns-then-opening-eq7 known _ ends =
+  let answer = known.winning_move-opening.ensures.unnamed-3 (empty 7) first (shows_empty first) none_on_empty in
+  rw (only_own ends) (record { plain = tt; io = inr (inr (refl, refl, answer.1 known.if-opening-eq7.is)) })
+
+pub main-serve-requires {𝓁} : main-serve-requires-goal {𝓁}
+main-serve-requires known =
+  let answer = known.winning_move-opening.ensures.unnamed-3 (empty 7) first (shows_empty first) none_on_empty in
+  record {
+    plain = record { sound = known.winning_move-opening.ensures.kept;
+      small = omega (known.winning_move-opening.ensures.bound, known.if-opening-eq7.is); wins = answer };
+    io = refl
+  }
+
+pub main-returns {𝓁} : main-returns-goal {𝓁}
+main-returns known _ ends = rw (only_own ends) (record { plain = tt; io = known.serve.ensures.io })

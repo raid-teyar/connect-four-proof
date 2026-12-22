@@ -91,6 +91,35 @@ The compiler turns the contracts into 116 goals. An automatic tactic proves 91 o
 are answered in [`t7full/proofs/Lib.antt`](../t7full/proofs/Lib.antt), using the lemmas in the `*facts`
 folders. If one is left open, there is no executable.
 
+## The bot
+
+`t7full` is right about one number. [`bot7`](../bot7) has to be right for as long as somebody plays
+against it, so its promise is about everything it reads and writes
+([`bot7/specs/Lib.antt`](../bot7/specs/Lib.antt)):
+
+```rust
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own specs.Playing io.log }
+    ensures io { specs.Exits result (specs.all_calls io.log) }
+```
+
+`always` means after every system call, not only at the end. `Playing` says that the bytes so far are a
+match, one game after another with legal drops only, and that the bot is winning in it:
+
+```
+Winning board bot = outcome 6 board first ≡ win
+Winning board you = outcome 6 board second ≡ loss
+```
+
+The proof goes around in a circle. If you have lost by the rules, then every legal drop of yours leaves a
+position that the bot wins. The search then finds a drop after which you have lost again. So one turn
+brings back what it started with, and that is the loop's invariant.
+
+The circle has to start somewhere. That the first player can win is not in the proof: the program searches
+the empty board first and writes nothing unless it finds a winning drop. A version that skips the search
+and opens in the middle column plays the right drop, and the checker refuses it.
+
 ## Where to start reading
 
 [`small/`](../small) is the same theorem on a 4×4 board with none of the tricks: 147 lines of plain

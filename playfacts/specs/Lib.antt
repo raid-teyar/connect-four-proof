@@ -1,0 +1,250 @@
+-- What a winning drop is, and what stays true of a player who is winning: if every drop of theirs
+-- leaves the other player lost, then no reply changes that, the other player never has four in a
+-- row, and the board never fills up without a winner.
+--
+-- None of this is trusted: the definitions are the proofs' vocabulary, and the rest are lemmas with
+-- their proofs.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.connect_four.specs use
+    Board, Outcome, Player, best_drop, column, draw, empty_cells, first, for_other, has_four, legal, loss, other, outcome,
+    outcome_with, play, second, status, win
+from Rattle.connect_four_facts.specs use drawn, either, empty_cells_play, lost, status_bound, status_for_other
+from Rattle.connect_four_search.specs use attained, bounded
+from Rattle.connect_four_short7.specs use clash, other_other, outcome_is, room_of, wins
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, get_or-set-ne, get_or-set_same, length, length-set, set
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- OUTCOMES AND THEIR NUMBERS
+
+-- An outcome is known by its number.
+pub of_status : ℕ → Outcome
+of_status zero = loss
+of_status (suc zero) = draw
+of_status (suc (suc n)) = win
+
+pub of_status_is : (o : Outcome) → of_status (status o) ≡ o
+unfolding of_status
+of_status_is loss = refl
+of_status_is draw = refl
+of_status_is win = refl
+
+pub same_outcome : (a b : Outcome) → status a ≡ status b → a ≡ b
+same_outcome a b same = sym (of_status_is a) ∙ ap of_status same ∙ of_status_is b
+
+-- THE ANSWER OF THE SEARCH FOR A WINNING DROP
+
+-- What the answer `c` says of a board where `p` is to move. A column number below 7: a disc may be
+-- dropped there, and after it the other player, who is then to move, has lost. The number 7: `p`
+-- cannot win from here.
+abbrev pub Answer : ℕ → Board → Player → ℕ → Type 0
+Answer height board p c =
+  (c < 7 → (legal height board c ≡ true) × (outcome height (play board c p) (other p) ≡ loss))
+  × (c ≡ 7 → outcome height board p ≢ win)
+
+-- A drop that completes four is such an answer.
+pub answer_now : (board : Board) (p : Player) (c : ℕ) → c < 7 → wins board c p ≡ true → Answer 6 board p c
+answer_now board p c inside won =
+  let is_legal : legal 6 board c ≡ true = grind only (won) in
+  let four : has_four 6 (play board c p) p ≡ true = grind only (won) in
+  let theirs : has_four 6 (play board c p) (other (other p)) ≡ true =
+    subst (λ (r : Player). has_four 6 (play board c p) r ≡ true) (sym (other_other p)) four in
+  ((λ below. (is_legal, lost (empty_cells 6 (play board c p)) 6 (play board c p) (other p) theirs)), (λ seven. absurd (omega (inside, seven))))
+
+-- A legal drop after which the other player's number is 0 is one too.
+pub answer_found : (board : Board) (p : Player) (c : ℕ) → c < 7 → legal 6 board c ≡ true
+    → status (outcome 6 (play board c p) (other p)) ≤ 0 → Answer 6 board p c
+answer_found board p c inside is_legal none =
+  ( (λ below. (is_legal, same_outcome (outcome 6 (play board c p) (other p)) loss (let zero_is : status loss ≡ 0 = refl in omega (none, zero_is))))
+  , (λ seven. absurd (omega (inside, seven))))
+
+-- If after every legal drop the other player's number is at least 1, there is no win.
+pub answer_none : (board : Board) (p : Player) → length board ≡ 7 → empty_cells 6 board ≢ 0
+    → has_four 6 board (other p) ≡ false
+    → ((c : ℕ) → c < 7 → legal 6 board c ≡ true → 1 ≤ status (outcome 6 (play board c p) (other p)))
+    → Answer 6 board p 7
+answer_none board p wide some_empty nothing all =
+  let cells = empty_cells 6 board in
+  let after : ℕ → Outcome = λ k. for_other (outcome_with (cells - 1) 6 (play board k p) (other p)) in
+  let top : status (best_drop 6 board after (length board)) ≤ 1 =
+    bounded 6 board after (length board) 1 (λ c below is_legal.
+      let room = room_of board c is_legal in
+      let fewer : cells - 1 ≡ empty_cells 6 (play board c p) = omega (empty_cells_play 6 board c p below room) in
+      let here : 1 ≤ status (outcome_with (cells - 1) 6 (play board c p) (other p)) =
+        subst (λ n. 1 ≤ status (outcome_with n 6 (play board c p) (other p))) (sym fewer) (all c (omega (wide, below)) is_legal) in
+      omega (here, status_for_other (outcome_with (cells - 1) 6 (play board c p) (other p)))) in
+  let small : status (outcome 6 board p) ≤ 1 = omega (outcome_is board p cells refl some_empty nothing, top) in
+  ( (λ below. absurd omega)
+  , (λ seven is_win. let two : status win ≡ 2 = refl in omega (small, ap status is_win, two)))
+
+-- A player with a winning drop wins from here.
+pub answer_wins : (board : Board) (p : Player) (c : ℕ) → c < 7 → length board ≡ 7 → has_four 6 board (other p) ≡ false
+    → Answer 6 board p c → outcome 6 board p ≡ win
+answer_wins board p c inside wide nothing answer =
+  let found = answer.0 inside in
+  let on_board : c < length board = omega (wide, inside) in
+  let cells = empty_cells 6 board in
+  let fewer = empty_cells_play 6 board c p on_board (room_of board c found.0) in
+  let after : ℕ → Outcome = λ k. for_other (outcome_with (cells - 1) 6 (play board k p) (other p)) in
+  let count : empty_cells 6 (play board c p) ≡ cells - 1 = omega fewer in
+  let theirs : outcome_with (cells - 1) 6 (play board c p) (other p) ≡ loss =
+    subst (λ n. outcome_with n 6 (play board c p) (other p) ≡ loss) count found.1 in
+  let this = attained 6 board after (length board) c on_board found.0 in
+  let two : status win ≡ 2 = refl in
+  let mine : status (after c) ≡ 2 = ap (λ (o : Outcome). status (for_other o)) theirs in
+  same_outcome (outcome 6 board p) win
+    (omega (outcome_is board p cells refl (omega fewer) nothing, this, mine, two,
+      status_bound (best_drop 6 board after (length board))))
+
+-- WINNING LASTS
+
+-- The other player has lost and is to move: whatever legal drop they make, `p` wins from there.
+pub won_after_reply : (board : Board) (p : Player) (c : ℕ) → outcome 6 board (other p) ≡ loss → has_four 6 board p ≡ false
+    → legal 6 board c ≡ true → c < length board → outcome 6 (play board c (other p)) p ≡ win
+won_after_reply board p c is_lost nothing is_legal inside =
+  let q = other p in
+  let cells = empty_cells 6 board in
+  let fewer = empty_cells_play 6 board c q inside (room_of board c is_legal) in
+  let next = play board c q in
+  let after : ℕ → Outcome = λ k. for_other (outcome_with (cells - 1) 6 (play board k q) (other q)) in
+  let no_four : has_four 6 board (other q) ≡ false = subst (λ (r : Player). has_four 6 board r ≡ false) (sym (other_other p)) nothing in
+  let value : status (outcome 6 board q) ≡ status (best_drop 6 board after (length board)) =
+    outcome_is board q cells refl (omega fewer) no_four in
+  let this = attained 6 board after (length board) c inside is_legal in
+  let zero_is : status loss ≡ 0 = refl in
+  let two : status win ≡ 2 = refl in
+  let mine : status (outcome_with (cells - 1) 6 next (other q)) ≡ 2 =
+    omega (value, this, ap status is_lost, zero_is, status_for_other (outcome_with (cells - 1) 6 next (other q)),
+      status_bound (outcome_with (cells - 1) 6 next (other q))) in
+  let count : cells - 1 ≡ empty_cells 6 next = omega fewer in
+  let there : status (outcome 6 next (other q)) ≡ 2 =
+    subst (λ n. status (outcome_with n 6 next (other q)) ≡ 2) count mine in
+  let turned : outcome 6 next (other q) ≡ win = same_outcome (outcome 6 next (other q)) win (there ∙ sym two) in
+  subst (λ (r : Player). outcome 6 next r ≡ win) (other_other p) turned
+
+-- A player who wins from here is not facing four in a row.
+pub winner_not_beaten : (board : Board) (p : Player) → outcome 6 board p ≡ win → has_four 6 board (other p) ≡ false
+winner_not_beaten board p is_win =
+  elim (either (has_four 6 board (other p))) [
+    | inl four ↦
+      let is_loss : outcome 6 board p ≡ loss = lost (empty_cells 6 board) 6 board p four in
+      let zero_is : status loss ≡ 0 = refl in
+      let two : status win ≡ 2 = refl in
+      absurd (omega (ap status is_loss, ap status is_win, zero_is, two))
+    | inr nothing ↦ nothing
+  ]
+
+-- A player who has lost is facing four in a row, or the board has an empty cell.
+pub loser_has_room : (board : Board) (q : Player) → outcome 6 board q ≡ loss → has_four 6 board (other q) ≡ false
+    → empty_cells 6 board ≢ 0
+loser_has_room board q is_loss nothing none =
+  let is_draw : outcome 6 board q ≡ draw = ap (λ n. outcome_with n 6 board q) none ∙ drawn 6 board q nothing in
+  let zero_is : status loss ≡ 0 = refl in
+  let one : status draw ≡ 1 = refl in
+  omega (ap status is_loss, ap status is_draw, zero_is, one)
+
+-- And a player who wins from here has an empty cell to play.
+pub winner_has_room : (board : Board) (p : Player) → outcome 6 board p ≡ win → empty_cells 6 board ≢ 0
+winner_has_room board p is_win none =
+  let nothing = winner_not_beaten board p is_win in
+  let is_draw : outcome 6 board p ≡ draw = ap (λ n. outcome_with n 6 board p) none ∙ drawn 6 board p nothing in
+  let two : status win ≡ 2 = refl in
+  let one : status draw ≡ 1 = refl in
+  omega (ap status is_win, ap status is_draw, two, one)
+
+-- AN ORDER OF THE SEVEN COLUMNS
+
+-- The search tries the columns in an order that it makes up for each position, and any order will do as
+-- long as it is one: a list of seven columns that names each of them.
+abbrev pub at : List ℕ → ℕ → ℕ
+at order k = get_or order k 0
+
+abbrev pub IsOrder : List ℕ → Type 0
+IsOrder order = (length order ≡ 7) × ((k : ℕ) → k < 7 → at order k < 7)
+  × ((c : ℕ) → c < 7 → (k : ℕ) × (k < 7) × (at order k ≡ c))
+
+-- What the code reads at place `i` of an order is a column.
+pub order_read : (order : List ℕ) (i c : ℕ) → IsOrder order → i < 7 → get_elem? order i ≡ some c → (c ≡ at order i) × (c < 7)
+order_read order i c is_order inside read =
+  let same : c ≡ at order i = let there = get_elem?-eq-get_or order 0 {n = i} (omega (is_order.0, inside)) in cc only (there, read) in
+  (same, omega (same, is_order.1 i inside))
+
+-- The middle column first, then outwards.
+pub centre_order : IsOrder [ 3, 2, 4, 1, 5, 0, 6 ]
+centre_order = (refl, into, onto)
+  where
+    into : (k : ℕ) → k < 7 → at [ 3, 2, 4, 1, 5, 0, 6 ] k < 7
+    into zero below = omega
+    into (suc zero) below = omega
+    into (suc (suc zero)) below = omega
+    into (suc (suc (suc zero))) below = omega
+    into (suc (suc (suc (suc zero)))) below = omega
+    into (suc (suc (suc (suc (suc zero))))) below = omega
+    into (suc (suc (suc (suc (suc (suc zero)))))) below = omega
+    into (suc (suc (suc (suc (suc (suc (suc k))))))) below = absurd (omega below)
+    onto : (c : ℕ) → c < 7 → (k : ℕ) × (k < 7) × (at [ 3, 2, 4, 1, 5, 0, 6 ] k ≡ c)
+    onto zero below = (5, omega, refl)
+    onto (suc zero) below = (3, omega, refl)
+    onto (suc (suc zero)) below = (1, omega, refl)
+    onto (suc (suc (suc zero))) below = (0, omega, refl)
+    onto (suc (suc (suc (suc zero)))) below = (2, omega, refl)
+    onto (suc (suc (suc (suc (suc zero))))) below = (4, omega, refl)
+    onto (suc (suc (suc (suc (suc (suc zero)))))) below = (6, omega, refl)
+    onto (suc (suc (suc (suc (suc (suc (suc c))))))) below = absurd (omega below)
+
+-- Two places of an order may change their columns.
+pub at_swapped : (xs : List ℕ) (i j x y k : ℕ) → length xs ≡ 7 → i < 7 → j < 7
+    → ((k ≡ j) × (at (set (set xs i y) j x) k ≡ x))
+      ⊎ ((k ≢ j) × (k ≡ i) × (at (set (set xs i y) j x) k ≡ y))
+      ⊎ ((k ≢ j) × (k ≢ i) × (at (set (set xs i y) j x) k ≡ at xs k))
+at_swapped xs i j x y k seven inside_i inside_j =
+  let once = set xs i y in
+  let wide : length once ≡ 7 = length-set xs i y ∙ seven in
+  let cases : (k ≡ j) ⊎ (k ≢ j) = omega in
+  let others : (k ≡ i) ⊎ (k ≢ i) = omega in
+  elim cases [
+    | inl is_j ↦ inl (is_j, ap (λ n. at (set once j x) n) is_j ∙ get_or-set_same once j x 0 (omega (wide, inside_j)))
+    | inr not_j ↦
+      let past : at (set once j x) k ≡ at once k = get_or-set-ne once j k x 0 (λ same. not_j (sym same)) in
+      elim others [
+        | inl is_i ↦ inr (inl (not_j, is_i, past ∙ ap (λ n. at once n) is_i ∙ get_or-set_same xs i y 0 (omega (seven, inside_i))))
+        | inr not_i ↦ inr (inr (not_j, not_i, past ∙ get_or-set-ne xs i k y 0 (λ same. not_i (sym same))))
+      ]
+  ]
+
+pub order_swapped : (xs : List ℕ) (i j : ℕ) → IsOrder xs → i < 7 → j < 7
+    → IsOrder (set (set xs i (at xs j)) j (at xs i))
+order_swapped xs i j (seven, into, onto) inside_i inside_j =
+  let x = at xs i in
+  let y = at xs j in
+  let next = set (set xs i y) j x in
+  ( length-set (set xs i y) j x ∙ length-set xs i y ∙ seven
+  , (λ k below. elim (at_swapped xs i j x y k seven inside_i inside_j) [
+      | inl (is_j, is_x) ↦ omega (is_x, into i inside_i)
+      | inr (inl (not_j, is_i, is_y)) ↦ omega (is_y, into j inside_j)
+      | inr (inr (not_j, not_i, same)) ↦ omega (same, into k below)
+    ])
+  , (λ c below.
+      let (k, inside_k, here) = onto c below in
+      elim (at_swapped xs i j x y k seven inside_i inside_j) [
+        | inl (is_j, is_x) ↦
+          -- The column was at place `j`, so it is at place `i` now.
+          elim (at_swapped xs i j x y i seven inside_i inside_j) [
+            | inl (i_is_j, there) ↦ (i, inside_i, there ∙ ap (λ n. at xs n) (i_is_j ∙ sym is_j) ∙ here)
+            | inr (inl (_, _, there)) ↦ (i, inside_i, there ∙ ap (λ n. at xs n) (sym is_j) ∙ here)
+            | inr (inr (_, not_i, _)) ↦ absurd (not_i refl)
+          ]
+        | inr (inl (not_j, is_i, is_y)) ↦
+          -- It was at place `i`, so it is at place `j` now.
+          elim (at_swapped xs i j x y j seven inside_i inside_j) [
+            | inl (_, there) ↦ (j, inside_j, there ∙ ap (λ n. at xs n) (sym is_i) ∙ here)
+            | inr (inl (not_same, _, _)) ↦ absurd (not_same refl)
+            | inr (inr (not_same, _, _)) ↦ absurd (not_same refl)
+          ]
+        | inr (inr (not_j, not_i, same)) ↦ (k, inside_k, same ∙ here)
+      ])
+  )

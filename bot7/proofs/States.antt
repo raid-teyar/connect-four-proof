@@ -1,0 +1,421 @@
+-- What is true at each moment of the program, and what one more read, write or drop does to it.
+
+from Prim.Native.Nat use bit_or, bit_xor, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.bot7.specs use
+    EndsWith, Exits, Match, Playing, Turn, Winning, again, bot, digit, drop, ignored, is_playing, reply, start, you
+from Rattle.connect_four.specs use
+    Board, Outcome, Player, column, empty, empty_cells, first, has_four, legal, loss, other, outcome, play, second, win
+from Rattle.connect_four_bits7.specs use
+    Filled, Fits, Shows, cell_of, drop_is, four_in, four_in_is, shows_drop, shows_empty, stones_other
+from Rattle.connect_four_facts.specs use either, empty_cells_play
+from Rattle.connect_four_play.specs use
+    Answer, answer_wins, loser_has_room, winner_has_room, winner_not_beaten, won_after_reply
+from Rattle.connect_four_short7.specs use dropped, has_room
+from Rattle.connect_four_table7.specs use Position
+from Rattle.std.specs.Lemmas.Io use
+    all_and_one_more, append_nothing, count_is, is_a_read, is_a_write, or_true, read_adds_input, read_adds_no_output,
+    write_adds_no_input, write_adds_output
+from Rattle.std.specs.System.Io use
+    Exchange, Reads, StartsWith, Writes, bytes_in, bytes_out, bytes_read, count_of, decode, is_transfer
+from Rattle.std.types use io-Errno
+from RattleGenerated.Prelude use Err, None, Ok, Result, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Options use all
+from native.Bits use bit_or-lt-two-pow, bit_xor-lt-two-pow
+from native.Bool use ltb
+from native.List use get_elem?, length, replicate, take
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- THE MOMENTS
+
+-- What was written and read is a match that has come to this board and turn, and nothing else was done.
+abbrev pub Told : List Exchange → Board → Turn → Type 0
+Told calls board turn = (all is_playing calls ≡ true) × Match (bytes_out 1 calls) (bytes_in 0 calls) board turn
+
+-- The bot is to drop into column `c`, and that wins. The words are as in //engine7.
+abbrev pub Ready : List Exchange → (cur mask empties c : ℕ) → Type 0
+Ready calls cur mask empties c = (board : Board) × Told calls board bot × Shows cur mask board first
+  × (empties ≡ empty_cells 6 board) × (outcome 6 board first ≡ win) × (c < 7) × Answer 6 board first c
+
+-- The bot has written that, and the words don't have it yet.
+abbrev pub Said : List Exchange → (cur mask empties c : ℕ) → Type 0
+Said calls cur mask empties c = (board : Board) × Told calls (play board c first) you × Shows cur mask board first
+  × (empties ≡ empty_cells 6 board) × (outcome 6 board first ≡ win) × (c < 7) × Answer 6 board first c
+
+-- The words have it too. The bot may have four in a row now.
+abbrev pub Dropped : List Exchange → (cur mask empties : ℕ) → Type 0
+Dropped calls cur mask empties = (board : Board) × Told calls board you × Shows cur mask board second
+  × (empties ≡ empty_cells 6 board) × (outcome 6 board second ≡ loss) × (has_four 6 board second ≡ false)
+
+-- It has not, so it is your turn.
+abbrev pub Waiting : List Exchange → (cur mask empties : ℕ) → Type 0
+Waiting calls cur mask empties = (board : Board) × Told calls board you × Shows cur mask board second
+  × (empties ≡ empty_cells 6 board) × (outcome 6 board second ≡ loss) × (has_four 6 board second ≡ false)
+  × (has_four 6 board first ≡ false)
+
+-- You have made a drop.
+abbrev pub Replied : List Exchange → (cur mask empties : ℕ) → Type 0
+Replied calls cur mask empties = (board : Board) × Told calls board bot × Shows cur mask board first
+  × (empties ≡ empty_cells 6 board) × (outcome 6 board first ≡ win)
+
+-- DROPS, ON THE BOARD AND ON THE WORDS
+
+-- A legal drop is into one of the seven columns.
+pub inside_of : (board : Board) (c : ℕ) → length board ≡ 7 → legal 6 board c ≡ true → c < 7
+inside_of board c wide is_legal = grind only (is_legal, wide)
+
+-- A drop of the player to move leaves the other player's word as it was, and so whether they have four.
+pub others_four : (cur mask cell c : ℕ) (board : Board) → Shows cur mask board first → c < 7 → cell ≡ cell_of mask c
+    → cell ≢ 0 → has_four 6 (play board c first) second ≡ has_four 6 board second
+others_four cur mask cell c board shows inside cell_is there =
+  let theirs = stones_other cur mask board first shows.1 shows.2 in
+  let next = (dropped cur mask board first c shows inside (λ zero_is. there (cell_is ∙ zero_is))).2 in
+  sym (four_in_is (bit_xor cur mask) (play board c first) second next.0 next.1)
+    ∙ four_in_is (bit_xor cur mask) board second shows.0 theirs
+
+-- After the drop that the bot has written, the words that the code computes are those of the new board.
+pub dropped_words : (calls : List Exchange) (cur mask empties c cell : ℕ) → Said calls cur mask empties c
+    → cell ≡ cell_of mask c → Dropped calls (bit_xor cur mask) (bit_or mask cell) (empties - 1)
+dropped_words calls cur mask empties c cell said cell_is =
+  let (board, told, shows, cells_is, is_win, inside, answer) = said in
+  let found = answer.0 inside in
+  let there : cell_of mask c ≢ 0 = has_room cur mask board first c shows inside found.0 in
+  let next = dropped cur mask board first c shows inside there in
+  let on_board : c < length board = omega (shows.0.0, inside) in
+  let fewer = empty_cells_play 6 board c first on_board next.0 in
+  ( play board c first
+  , told
+  , subst (λ m. Shows (bit_xor cur mask) (bit_or mask m) (play board c first) second) (sym cell_is) next.2
+  , omega (fewer, cells_is)
+  , found.1
+  , others_four cur mask cell c board shows inside cell_is (λ zero_is. there (sym cell_is ∙ zero_is))
+      ∙ winner_not_beaten board first is_win
+  )
+
+pub said_has_room : (calls : List Exchange) (cur mask empties c : ℕ) → Said calls cur mask empties c → 1 ≤ empties
+said_has_room calls cur mask empties c said =
+  let (board, told, shows, cells_is, is_win, inside, answer) = said in
+  let some = winner_has_room board first is_win in
+  omega (cells_is, some)
+
+-- Has the bot four in a row now? The code asks the words.
+pub bots_four : (calls : List Exchange) (cur mask empties : ℕ) (state : Dropped calls cur mask empties)
+    → four_in (bit_xor cur mask) ≡ has_four 6 state.0 first
+bots_four calls cur mask empties state =
+  let (board, told, shows, cells_is, is_loss, nothing) = state in
+  four_in_is (bit_xor cur mask) board first shows.0 (stones_other cur mask board second shows.1 shows.2)
+
+pub waiting_if : (calls : List Exchange) (cur mask empties : ℕ) → Dropped calls cur mask empties
+    → four_in (bit_xor cur mask) ≡ false → Waiting calls cur mask empties
+waiting_if calls cur mask empties state none_there =
+  let no_four = sym (bots_four calls cur mask empties state) ∙ none_there in
+  (state.0, state.1, state.2, state.3, state.4, state.5, no_four)
+
+-- The bot has four in a row, and the next game starts.
+pub ready_again : (calls : List Exchange) (cur mask empties opening : ℕ) → Dropped calls cur mask empties
+    → four_in (bit_xor cur mask) ≡ true → opening < 7 → Answer 6 (empty 7) first opening
+    → Ready calls 0 0 42 opening
+unfolding replicate
+ready_again calls cur mask empties opening state four inside answer =
+  let has = sym (bots_four calls cur mask empties state) ∙ four in
+  let (all_playing, match) = state.1 in
+  ( empty 7
+  , (all_playing, again (bytes_out 1 calls) (bytes_in 0 calls) state.0 match has)
+  , shows_empty first
+  , refl
+  , answer_wins (empty 7) first opening inside refl refl answer
+  , inside
+  , answer
+  )
+
+pub ready_at_first : (calls : List Exchange) (opening : ℕ) → calls ≡ [] → opening < 7 → Answer 6 (empty 7) first opening
+    → Ready calls 0 0 42 opening
+unfolding replicate
+ready_at_first calls opening nothing_yet inside answer =
+  subst (λ (c : List Exchange). Ready c 0 0 42 opening) (sym nothing_yet)
+    (empty 7, (refl, start), shows_empty first, refl, answer_wins (empty 7) first opening inside refl refl answer, inside, answer)
+
+-- EVERY MOMENT KEEPS THE PROMISE
+
+pub playing_ready : (calls : List Exchange) (cur mask empties c : ℕ) → Ready calls cur mask empties c → Playing calls
+playing_ready calls cur mask empties c state =
+  let (board, told, shows, cells_is, is_win, inside, answer) = state in
+  (told.0, (board, bot, told.1, is_win, winner_not_beaten board first is_win, (λ _. winner_has_room board first is_win)))
+
+pub playing_dropped : (calls : List Exchange) (cur mask empties : ℕ) → Dropped calls cur mask empties → Playing calls
+playing_dropped calls cur mask empties state =
+  let (board, told, shows, cells_is, is_loss, nothing) = state in
+  (told.0, (board, you, told.1, is_loss, nothing, (λ no_four. loser_has_room board second is_loss no_four)))
+
+pub playing_said : (calls : List Exchange) (cur mask empties c : ℕ) → Said calls cur mask empties c → Playing calls
+playing_said calls cur mask empties c state =
+  playing_dropped calls (bit_xor cur mask) (bit_or mask (cell_of mask c)) (empties - 1)
+    (dropped_words calls cur mask empties c (cell_of mask c) state refl)
+
+pub playing_waiting : (calls : List Exchange) (cur mask empties : ℕ) → Waiting calls cur mask empties → Playing calls
+playing_waiting calls cur mask empties state =
+  playing_dropped calls cur mask empties (state.0, state.1, state.2, state.3, state.4, state.5)
+
+pub playing_replied : (calls : List Exchange) (cur mask empties : ℕ) → Replied calls cur mask empties → Playing calls
+playing_replied calls cur mask empties state =
+  let (board, told, shows, cells_is, is_win) = state in
+  (told.0, (board, bot, told.1, is_win, winner_not_beaten board first is_win, (λ _. winner_has_room board first is_win)))
+
+-- A WRITE
+
+pub take_one : (count byte : ℕ) → count ≤ 1 → ((count ≡ 0) × (take count [ byte ] ≡ [])) ⊎ ((count ≡ 1) × (take count [ byte ] ≡ [ byte ]))
+take_one zero byte small = inl (refl, refl)
+take_one (suc zero) byte small = inr (refl, refl)
+take_one (suc (suc n)) byte small = absurd (omega small)
+
+-- The bot writes its digit. Either no byte went out, and nothing has changed, or the digit did.
+pub after_write : (before after : List Exchange) (cur mask empties c : ℕ) → Ready before cur mask empties c
+    → (it : Writes 1 [ 49 + c ] before after)
+    → ((count_of it.call ≡ 0) × Ready after cur mask empties c) ⊎ ((count_of it.call ≡ 1) × Said after cur mask empties c)
+after_write before after cur mask empties c state it =
+  let (board, told, shows, cells_is, is_win, inside, answer) = state in
+  let is_play : is_playing it.call ≡ true = ap (is_transfer "read" 0 it.call ||◌) (is_a_write it) ∙ or_true _ in
+  let all_playing : all is_playing after ≡ true =
+    ap (all is_playing) (sym it.is_next) ∙ all_and_one_more is_playing before it.call is_play ∙ told.0 in
+  let in_same : bytes_in 0 after ≡ bytes_in 0 before = write_adds_no_input it 0 ∙ append_nothing (bytes_in 0 before) in
+  let out_is = write_adds_output it in
+  let small : count_of it.call ≤ 1 = omega it.at_most in
+  elim (take_one (count_of it.call) (49 + c) small) [
+    | inl unsent ↦
+      let out_same : bytes_out 1 after ≡ bytes_out 1 before =
+        out_is ∙ ap (bytes_out 1 before ++◌) unsent.1 ∙ append_nothing (bytes_out 1 before) in
+      inl (unsent.0,
+        (board, (all_playing, subst (λ w. Match w (bytes_in 0 after) board bot) (sym out_same)
+          (subst (λ r. Match (bytes_out 1 before) r board bot) (sym in_same) told.1)), shows, cells_is, is_win, inside, answer))
+    | inr sent ↦
+      let out_more : bytes_out 1 after ≡ bytes_out 1 before ++ [ digit c ] =
+        out_is ∙ ap (bytes_out 1 before ++◌) sent.1 in
+      let next : Match (bytes_out 1 before ++ [ digit c ]) (bytes_in 0 before) (play board c first) you =
+        drop (bytes_out 1 before) (bytes_in 0 before) board c told.1 (answer.0 inside).0 in
+      inr (sent.0,
+        (board, (all_playing, subst (λ w. Match w (bytes_in 0 after) (play board c first) you) (sym out_more)
+          (subst (λ r. Match (bytes_out 1 before ++ [ digit c ]) r (play board c first) you) (sym in_same) next))
+        , shows, cells_is, is_win, inside, answer))
+  ]
+
+pub write_keeps : (before after : List Exchange) (cur mask empties c : ℕ) → Ready before cur mask empties c
+    → Writes 1 [ 49 + c ] before after → Playing after
+write_keeps before after cur mask empties c state it =
+  elim (after_write before after cur mask empties c state it) [
+    | inl unsent ↦ playing_ready after cur mask empties c unsent.1
+    | inr sent ↦ playing_said after cur mask empties c sent.1
+  ]
+
+-- A READ
+
+-- The byte that has just come in is not yet looked at.
+abbrev pub Heard : List Exchange → (cur mask empties byte : ℕ) → Type 0
+Heard calls cur mask empties byte = (board : Board) × (read : List ℕ)
+  × (all is_playing calls ≡ true) × Match (bytes_out 1 calls) read board you × (bytes_in 0 calls ≡ read ++ [ byte ])
+  × Shows cur mask board second × (empties ≡ empty_cells 6 board) × (outcome 6 board second ≡ loss)
+  × (has_four 6 board second ≡ false) × (has_four 6 board first ≡ false)
+
+pub one_byte : (bytes : List ℕ) → length bytes ≤ 1 → (bytes ≡ []) ⊎ ((byte : ℕ) × (bytes ≡ [ byte ]))
+one_byte [] few = inl refl
+one_byte (byte ∷ []) few = inr (byte, refl)
+one_byte (byte ∷ (other_byte ∷ rest)) few = absurd (omega few)
+
+pub after_read : (before after : List Exchange) (cur mask empties : ℕ) → Waiting before cur mask empties
+    → (it : Reads 0 1 before after)
+    → ((count_of it.call ≡ 0) × Waiting after cur mask empties)
+      ⊎ ((byte : ℕ) × (bytes_read it.call ≡ [ byte ]) × (count_of it.call ≡ 1) × Heard after cur mask empties byte)
+after_read before after cur mask empties state it =
+  let (board, told, shows, cells_is, is_loss, nothing, no_four) = state in
+  let is_play : is_playing it.call ≡ true = ap (◌|| is_transfer "write" 1 it.call) (is_a_read it) in
+  let all_playing : all is_playing after ≡ true =
+    ap (all is_playing) (sym it.is_next) ∙ all_and_one_more is_playing before it.call is_play ∙ told.0 in
+  let out_same : bytes_out 1 after ≡ bytes_out 1 before = read_adds_no_output it 1 ∙ append_nothing (bytes_out 1 before) in
+  let in_is = read_adds_input it in
+  let few : length (bytes_read it.call) ≤ 1 = omega (it.has_bytes, it.at_most) in
+  elim (one_byte (bytes_read it.call) few) [
+    | inl none_came ↦
+      let in_same : bytes_in 0 after ≡ bytes_in 0 before =
+        in_is ∙ ap (bytes_in 0 before ++◌) none_came ∙ append_nothing (bytes_in 0 before) in
+      inl (sym it.has_bytes ∙ ap length none_came,
+        (board, (all_playing, subst (λ w. Match w (bytes_in 0 after) board you) (sym out_same)
+          (subst (λ r. Match (bytes_out 1 before) r board you) (sym in_same) told.1))
+        , shows, cells_is, is_loss, nothing, no_four))
+    | inr (byte, came) ↦
+      inr (byte, came, sym it.has_bytes ∙ ap length came,
+        (board, bytes_in 0 before, all_playing
+        , subst (λ w. Match w (bytes_in 0 before) board you) (sym out_same) told.1
+        , in_is ∙ ap (bytes_in 0 before ++◌) came
+        , shows, cells_is, is_loss, nothing, no_four))
+  ]
+
+-- The byte is the digit of a column with room: you have made that drop.
+pub replied : (calls : List Exchange) (cur mask empties byte cell : ℕ) → Heard calls cur mask empties byte
+    → 49 ≤ byte → byte < 56 → cell ≡ cell_of mask (byte - 49) → cell ≢ 0
+    → Replied calls (bit_xor cur mask) (bit_or mask cell) (empties - 1)
+replied calls cur mask empties byte cell heard low high cell_is there =
+  let (board, read, all_playing, match, came, shows, cells_is, is_loss, nothing, no_four) = heard in
+  let c = byte - 49 in
+  let inside : c < 7 = omega (low, high) in
+  let on_board : c < length board = omega (shows.0.0, inside) in
+  let next = dropped cur mask board second c shows inside (λ zero_is. there (cell_is ∙ zero_is)) in
+  let is_legal : legal 6 board c ≡ true = grind only (shows.0.0, next.0, inside) in
+  let fewer = empty_cells_play 6 board c second on_board next.0 in
+  let byte_is : byte ≡ digit c = omega low in
+  let in_is : bytes_in 0 calls ≡ read ++ [ digit c ] = came ∙ ap (λ b. read ++ [ b ]) byte_is in
+  ( play board c second
+  , (all_playing, subst (λ r. Match (bytes_out 1 calls) r (play board c second) bot) (sym in_is)
+      (reply (bytes_out 1 calls) read board c match no_four is_legal))
+  , subst (λ m. Shows (bit_xor cur mask) (bit_or mask m) (play board c second) first) (sym cell_is) next.2
+  , omega (fewer, cells_is)
+  , won_after_reply board first c is_loss no_four is_legal on_board
+  )
+
+-- It is not: nothing has changed.
+pub not_a_drop : (calls : List Exchange) (cur mask empties byte : ℕ) → Heard calls cur mask empties byte
+    → (49 ≤ byte → byte < 56 → cell_of mask (byte - 49) ≡ 0) → Waiting calls cur mask empties
+not_a_drop calls cur mask empties byte heard no_drop =
+  let (board, read, all_playing, match, came, shows, cells_is, is_loss, nothing, no_four) = heard in
+  let none_legal : (c : ℕ) → legal 6 board c ≡ true → byte ≢ digit c = λ c is_legal same.
+    let inside : c < 7 = inside_of board c shows.0.0 is_legal in
+    let which : byte - 49 ≡ c = omega same in
+    let gone : cell_of mask c ≡ 0 = subst (λ x. cell_of mask x ≡ 0) which (no_drop (omega same) (omega (same, inside))) in
+    has_room cur mask board second c shows inside is_legal gone in
+  (board, (all_playing, subst (λ r. Match (bytes_out 1 calls) r board you) (sym came)
+    (ignored (bytes_out 1 calls) read board byte match no_four none_legal))
+  , shows, cells_is, is_loss, nothing, no_four)
+
+pub playing_heard : (calls : List Exchange) (cur mask empties byte : ℕ) → Heard calls cur mask empties byte → Playing calls
+playing_heard calls cur mask empties byte heard =
+  let cell = cell_of mask (byte - 49) in
+  let cases : ((49 ≤ byte) × (byte < 56) × (cell ≢ 0)) ⊎ (49 ≤ byte → byte < 56 → cell ≡ 0) =
+    let numbers : (byte < 49) ⊎ (56 ≤ byte) ⊎ ((49 ≤ byte) × (byte < 56)) = omega in
+    let zero_or : (cell ≡ 0) ⊎ (1 ≤ cell) = omega in
+    elim zero_or [
+      | inl gone ↦ inr (λ _ _. gone)
+      | inr some_cell ↦ elim numbers [
+          | inl low ↦ inr (λ a b. absurd (omega (low, a)))
+          | inr (inl high) ↦ inr (λ a b. absurd (omega (high, b)))
+          | inr (inr range) ↦ inl (range.0, range.1, (λ gone. omega (gone, some_cell)))
+        ]
+    ] in
+  elim cases [
+    | inl drop_it ↦
+      playing_replied calls (bit_xor cur mask) (bit_or mask cell) (empties - 1)
+        (replied calls cur mask empties byte cell heard drop_it.0 drop_it.1 refl drop_it.2)
+    | inr no_drop ↦ playing_waiting calls cur mask empties (not_a_drop calls cur mask empties byte heard no_drop)
+  ]
+
+pub read_keeps : (before after : List Exchange) (cur mask empties : ℕ) → Waiting before cur mask empties
+    → Reads 0 1 before after → Playing after
+read_keeps before after cur mask empties state it =
+  elim (after_read before after cur mask empties state it) [
+    | inl ended ↦ playing_waiting after cur mask empties ended.1
+    | inr (byte, came, one, heard) ↦ playing_heard after cur mask empties byte heard
+  ]
+
+-- THE SEARCH FOR THE NEXT DROP
+
+-- Its requirements, and what its answer means here. The answer is never 7, "no drop wins".
+pub replied_position : (calls : List Exchange) (cur mask empties : ℕ) → Replied calls cur mask empties → Position cur mask empties
+replied_position calls cur mask empties state =
+  let (board, told, shows, cells_is, is_win) = state in (board, first, shows, cells_is)
+
+pub replied_room : (calls : List Exchange) (cur mask empties : ℕ) → Replied calls cur mask empties → 0 < empties
+replied_room calls cur mask empties state =
+  let (board, told, shows, cells_is, is_win) = state in
+  let some = winner_has_room board first is_win in
+  omega (cells_is, some)
+
+pub ready_next : (calls : List Exchange) (cur mask empties c : ℕ) → Replied calls cur mask empties → c ≤ 7
+    → ((board : Board) (p : Player) → Shows cur mask board p → has_four 6 board (other p) ≡ false → Answer 6 board p c)
+    → (c ≢ 7) × Ready calls cur mask empties c
+ready_next calls cur mask empties c state small answers =
+  let (board, told, shows, cells_is, is_win) = state in
+  let answer = answers board first shows (winner_not_beaten board first is_win) in
+  let never : c ≢ 7 = λ seven. answer.1 seven is_win in
+  (never, (board, told, shows, cells_is, is_win, omega (small, never), answer))
+
+-- WHAT THE CALLS ANSWERED
+
+abbrev pub as_error : ℕ → Result ℕ io-Errno
+as_error error = Err (record { field-0 = error })
+
+pub answered_ok : (answer : ℤ) (n : ℕ) → decode Ok as_error answer ≡ Ok n → answer ≡ pos n
+answered_ok (pos count) n same = cc
+answered_ok (negsuc error) n same = absurd cc
+
+pub answered_err : (answer : ℤ) (error : io-Errno) → decode Ok as_error answer ≡ Err error → (number : ℕ) × (answer ≡ negsuc number)
+answered_err (pos count) error same = absurd cc
+answered_err (negsuc number) error same = (number, refl)
+
+-- What a read says when it returns.
+abbrev pub ReadAnswer : (before after : List Exchange) (size : ℕ) (buffer : List ℕ) (result : Result ℕ io-Errno) → Type 0
+ReadAnswer before after size buffer result =
+  (it : Reads 0 size before after) × StartsWith buffer it.call × (result ≡ decode Ok as_error it.call.result)
+
+-- The write answered that it took one byte: the digit is out.
+pub said_now : (before after : List Exchange) (cur mask empties c n : ℕ) (result : Result ℕ io-Errno)
+    → Ready before cur mask empties c
+    → (it : Writes 1 [ 49 + c ] before after) × (result ≡ decode Ok as_error it.call.result)
+    → result ≡ Ok n → n ≡ 1 → Said after cur mask empties c
+said_now before after cur mask empties c n result state (it, answer) is_ok one =
+  let count : count_of it.call ≡ n = count_is it.call n (answered_ok it.call.result n (sym answer ∙ is_ok)) in
+  elim (after_write before after cur mask empties c state it) [
+    | inl unsent ↦ absurd (omega (count, one, unsent.0))
+    | inr sent ↦ sent.1
+  ]
+
+-- A read that answered a count other than 0 has put one byte in the buffer.
+pub first_byte : (buffer : List ℕ) (value byte : ℕ) → get_elem? buffer 0 ≡ Some value → take 1 buffer ≡ [ byte ] → byte ≡ value
+first_byte [] value byte here taken = absurd cc
+first_byte (x ∷ rest) value byte here taken = cc
+
+pub heard_now : (before after : List Exchange) (cur mask empties n value : ℕ) (buffer : List ℕ) (result : Result ℕ io-Errno)
+    → Waiting before cur mask empties
+    → ReadAnswer before after 1 buffer result
+    → result ≡ Ok n → n ≢ 0 → get_elem? buffer 0 ≡ Some value → Heard after cur mask empties value
+heard_now before after cur mask empties n value buffer result state (it, starts, answer) is_ok some_came here =
+  let count : count_of it.call ≡ n = count_is it.call n (answered_ok it.call.result n (sym answer ∙ is_ok)) in
+  elim (after_read before after cur mask empties state it) [
+    | inl ended ↦ absurd (some_came (sym count ∙ ended.0))
+    | inr (byte, came, one, heard) ↦
+      let taken : take 1 buffer ≡ [ byte ] = ap (λ k. take k buffer) (sym one) ∙ starts ∙ came in
+      subst (λ b. Heard after cur mask empties b) (first_byte buffer value byte here taken) heard
+  ]
+
+-- A read that answered an error ends the run with status 1.
+pub failed_read : (before after : List Exchange) (size : ℕ) (result : Result ℕ io-Errno) (error : io-Errno)
+    → (it : Reads 0 size before after) → result ≡ decode Ok as_error it.call.result → result ≡ Err error
+    → Exits 1 after
+failed_read before after size result error it answer is_err =
+  let bad = answered_err it.call.result error (sym answer ∙ is_err) in
+  inr (inl (refl, (before, it.call, it.is_next, inl bad)))
+
+-- The words stay below 2^49.
+pub words_small : (cur mask cell : ℕ) → (cur < 2 ^ 49) × (mask < 2 ^ 49) → cell < 2 ^ 49
+    → (bit_xor cur mask < 2 ^ 49) × (bit_or mask cell < 2 ^ 49)
+words_small cur mask cell small cell_small =
+  (bit_xor-lt-two-pow 49 cur mask small.0 small.1, bit_or-lt-two-pow 49 mask cell small.1 cell_small)
+
+-- `dropped_words` and `replied`, for the names that the code gives to the new words.
+pub dropped_now : (calls : List Exchange) (cur mask empties c cell cur_next mask_next empties_next : ℕ) → Said calls cur mask empties c
+    → cell ≡ cell_of mask c → cur_next ≡ bit_xor cur mask → mask_next ≡ bit_or mask cell → empties_next ≡ empties - 1
+    → Dropped calls cur_next mask_next empties_next
+dropped_now calls cur mask empties c cell cur_next mask_next empties_next said cell_is cur_is mask_is empties_is =
+  subst (λ a. Dropped calls a mask_next empties_next) (sym cur_is)
+    (subst (λ b. Dropped calls (bit_xor cur mask) b empties_next) (sym mask_is)
+      (subst (λ n. Dropped calls (bit_xor cur mask) (bit_or mask cell) n) (sym empties_is)
+        (dropped_words calls cur mask empties c cell said cell_is)))
+
+pub replied_now : (calls : List Exchange) (cur mask empties byte cell cur_next mask_next empties_next : ℕ)
+    → Heard calls cur mask empties byte → 49 ≤ byte → byte < 56 → cell ≡ cell_of mask (byte - 49) → cell ≢ 0
+    → cur_next ≡ bit_xor cur mask → mask_next ≡ bit_or mask cell → empties_next ≡ empties - 1
+    → Replied calls cur_next mask_next empties_next
+replied_now calls cur mask empties byte cell cur_next mask_next empties_next heard low high cell_is there cur_is mask_is empties_is =
+  subst (λ a. Replied calls a mask_next empties_next) (sym cur_is)
+    (subst (λ b. Replied calls (bit_xor cur mask) b empties_next) (sym mask_is)
+      (subst (λ n. Replied calls (bit_xor cur mask) (bit_or mask cell) n) (sym empties_is)
+        (replied calls cur mask empties byte cell heard low high cell_is there)))

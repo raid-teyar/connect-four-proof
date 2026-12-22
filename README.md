@@ -70,6 +70,24 @@ changed, or if the program is not the one that was checked. My own runs are in
 program, its lemmas and the rules, and asks the checker about each. All 28 are refused. Add your own to
 the list. If you find one that should be refused and isn't, open an issue. I want to see it.
 
+## Play against it
+
+[`bot7/`](bot7/README.md) is a second program, with a promise of its own: it moves first, and it never
+loses or draws a game, whatever you play. It needs the same Rattle build.
+
+```sh
+bazel build //bot7:bot7
+python3 bot7/play.py
+```
+
+It thinks for about three minutes before its first drop. It doesn't know that the first player can win,
+so it searches the empty board, and it makes a drop only if it finds one that wins. After that it answers
+at once. In a test match against three simple scripted opponents it won all 3,000 games.
+
+Its promise is about the whole program: after every byte it reads or writes, the game so far is a legal
+one, the bot is winning it, and you don't have four in a row. It does not promise to answer quickly, or to
+win in as few moves as possible. [`bot7/README.md`](bot7/README.md) has the exact words.
+
 ## What this rests on
 
 - The rules file being Connect Four.
@@ -83,8 +101,8 @@ the list. If you find one that should be refused and isn't, open an issue. I wan
 
 - **That the program always finishes.** The promise covers every normal exit. A Rattle program can
   still run out of stack or memory and be killed, and then it has given no answer.
-- **How to win.** It says who wins from the empty board: not in how many moves, and not which move to
-  play.
+- **How to win.** The theorem says who wins from the empty board: not in how many moves, and not which
+  move to play. That is what the bot is for.
 - **That the checker worked out the 2.** The proof says that whatever the program exits with is the
   true result. The 2 comes from running it.
 
@@ -105,8 +123,10 @@ trick, for programmers who have never used a proof checker.
 |---|---|
 | `spec/` | the rules: the one part to trust |
 | `t7full/` | the 7×6 program and its proof |
+| `bot7/` | the bot and its proof |
 | `small/` | the 4×4 program and its proof, a good place to start reading |
 | `facts/`, `bitfacts7/`, `tablefacts7/`, `searchfacts/`, `shortfacts7/` | lemmas: about the rules, the bitboard, the table, the order of the columns and the shortcuts |
+| `engine7/`, `playfacts/` | the bot's search, made faster, and lemmas about winning drops |
 | `tools/`, `artifacts/` | the scripts above, and what they printed here |
 
 License: Apache 2.0, the same as Rattle.

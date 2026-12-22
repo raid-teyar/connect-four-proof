@@ -1,0 +1,414 @@
+//! The search behind the bot of //bot7: that of the 7×6 theorem, //t7full, as a library, and
+//! `winning_move`, which asks it for a drop that wins. `solve` differs from //t7full's in two ways, and
+//! both only make it faster. It tries the columns in the order of `arrange`, those with the most
+//! threats first, not always from the middle outwards. And its table has two halves, so that the many
+//! positions late in a game don't push out the few early ones, which the bot meets again. //t7full's
+//! first lines say what the words, the keys and the table are.
+
+#![targets("x86_64-linux")]
+
+ghost { use Rattle.connect_four.specs as rules };
+ghost { use Rattle.connect_four_facts.specs as facts };
+ghost { use Rattle.connect_four_bits7.specs as bits };
+ghost { use Rattle.connect_four_table7.specs as memo };
+ghost { use Rattle.connect_four_short7.specs as short };
+ghost { use Rattle.connect_four_play.specs as play };
+
+/// The 42 cells of the board.
+const BOARD: u64 = 279258638311359;
+
+/// Positions with at least this many empty cells have a half of the table to themselves.
+const EARLY: u8 = 22;
+
+/// The bit of the lowest cell of column `c`.
+#[total]
+fn bottom(c: usize) -> u64
+    requires { c < 7 }
+    ensures { result ≡ 2 ^ (c * 7) }
+{
+    1u64 << (c * 7)
+}
+
+/// The bits of the six cells of column `c`.
+#[total]
+fn colmask(c: usize) -> u64
+    requires { c < 7 }
+    ensures { result ≡ 63 * 2 ^ (c * 7) }
+{
+    63u64 << (c * 7)
+}
+
+/// The bit of the cell that a disc dropped into column `c` lands in, or 0 if the column is full:
+/// `bits.drop_is` says so of `bits.cell_of`.
+#[total]
+pub fn drop_cell(mask: u64, c: usize) -> u64
+    requires { c < 7 }
+    requires small { mask < 2 ^ 49 }
+    ensures bound { result < 2 ^ 49 }
+    ensures { result ≡ bits.cell_of mask c }
+{
+    (mask + bottom(c)) & colmask(c)
+}
+
+/// Does this set of discs contain four in a row? `bits.four_in_is` says that `bits.four_in` is the
+/// rules' `has_four`.
+#[total]
+pub fn alignment(pos: u64) -> bool
+    ensures { result ≡ bits.four_in pos }
+{
+    // one on top of the other
+    let v = pos & (pos >> 1);
+    if v & (v >> 2) != 0 {
+        return true;
+    }
+    // side by side
+    let h = pos & (pos >> 7);
+    if h & (h >> 14) != 0 {
+        return true;
+    }
+    // on a diagonal, going down and to the right
+    let d1 = pos & (pos >> 6);
+    if d1 & (d1 >> 12) != 0 {
+        return true;
+    }
+    // on a diagonal, going up and to the right
+    let d2 = pos & (pos >> 8);
+    d2 & (d2 >> 16) != 0
+}
+
+/// Would a disc dropped into column `c` complete four in a row for the player with the discs
+/// `who`? `short.wins_is` says that `short.threat` on the words is the rules' answer on the board.
+#[total]
+fn wins(who: u64, mask: u64, c: usize) -> bool
+    requires { c < 7 }
+    requires small { mask < 2 ^ 49 }
+    ensures { result ≡ short.threat who mask c }
+{
+    let m = drop_cell(mask, c);
+    if m == 0 {
+        return false;
+    }
+    alignment(who | m)
+}
+
+/// The set of columns `skip` with column `c` added.
+#[total]
+fn mark(skip: u64, c: usize) -> u64
+    requires { c < 7 }
+    ensures { result ≡ short.marking skip c }
+{
+    skip | (1u64 << c)
+}
+
+/// Is column `c` in the set of columns `skip`?
+#[total]
+fn marked(skip: u64, c: usize) -> bool
+    requires { c < 7 }
+    ensures { result ≡ short.marked skip c }
+{
+    (skip >> c) & 1 != 0
+}
+
+/// The slot of a position with this key and this many empty cells. The table has two halves: one for the
+/// positions with at least `EARLY` empty cells and one for the rest, which are far more and would
+/// push the early ones out. The bot needs those again for its next drops. In a half, the slot is the
+/// top 25 bits of the key's product with a fixed odd number. For the proofs any slot below 2^26 would
+/// do: an entry holds its whole key.
+#[total]
+fn slot_of(key: u64, empty: u8) -> usize
+    ensures { result < 67108864 }
+{
+    let place = (key.wrapping_mul(0x9E3779B97F4A7C15u64) >> 39) as usize;
+    if empty >= EARLY {
+        place
+    } else {
+        place + 33554432
+    }
+}
+
+/// What the entry `e` says from below about the position with this key: a number that the
+/// position's own is at least, or 0 if the entry says nothing or is another position's.
+#[total]
+fn lower(e: u64, key: u64) -> u8
+    ensures { (value : ℕ) → memo.Known e key value → result ≤ value }
+{
+    if (e >> 8) != key {
+        return 0;
+    }
+    let kind = (e >> 6) & 3;
+    if kind == 1 {
+        return (e & 63) as u8;
+    }
+    if kind == 3 {
+        return (e & 63) as u8;
+    }
+    0
+}
+
+/// What the entry `e` says from above about the position with this key: a number that the
+/// position's own is at most, or 2 if the entry says nothing or is another position's.
+#[total]
+fn upper(e: u64, key: u64) -> u8
+    ensures { (value : ℕ) → value ≤ 2 → memo.Known e key value → value ≤ result }
+{
+    if (e >> 8) != key {
+        return 2;
+    }
+    let kind = (e >> 6) & 3;
+    if kind == 2 {
+        return (e & 63) as u8;
+    }
+    if kind == 3 {
+        return (e & 63) as u8;
+    }
+    2
+}
+
+/// An entry: the key, the kind and the number.
+#[total]
+fn pack(key: u64, kind: u64, number: u8) -> u64
+    requires { (key < 2 ^ 56) × (kind < 4) × (number < 64) }
+    ensures { (result / 256 ≡ key) × (result / 64 % 4 ≡ kind) × (result % 64 ≡ number) }
+{
+    (key << 8) | (kind << 6) | (number as u64)
+}
+
+/// The cells that would complete four in a row on the lines with step `s`, side by side or on a
+/// diagonal: at an end of three, or between.
+#[total]
+fn completing(who: u64, s: u32) -> u64
+    requires { s ≤ 8 }
+{
+    let right = (who << s) & (who << (2 * s));
+    let left = (who >> s) & (who >> (2 * s));
+    (right & (who << (3 * s))) | (right & (who >> s)) | (left & (who << s)) | (left & (who >> (3 * s)))
+}
+
+/// How many empty cells would complete four in a row for the player with the discs `who`. This only
+/// guides the search, so its contract promises nothing about the number.
+#[total]
+fn spots(who: u64, mask: u64) -> u32 {
+    let on_top = (who << 1) & (who << 2) & (who << 3);
+    let found = on_top | completing(who, 7) | completing(who, 6) | completing(who, 8);
+    (found & BOARD & !mask).count_ones()
+}
+
+/// The order in which the search tries the columns: first those where a disc leaves the player
+/// with the most cells that would complete four, and of equal ones the one nearer to the middle.
+/// The proofs need only that it is an order: seven columns, each of them once.
+#[total]
+fn arrange(cur: u64, mask: u64) -> [usize; 7]
+    requires small { mask < 2 ^ 49 }
+    ensures { play.IsOrder result }
+{
+    let mut order = [3usize, 2, 4, 1, 5, 0, 6];
+    let mut score = [0u32; 7];
+    let mut x: usize = 0;
+    while x < 7 {
+        let cell = drop_cell(mask, order[x]);
+        if cell != 0 {
+            score[x] = spots(cur | cell, mask | cell);
+        }
+        x += 1;
+    }
+    // Insertion sort, the highest score first.
+    let mut n: usize = 1;
+    while n < 7 {
+        let mut y = n;
+        while y > 0 && score[y] > score[y - 1] {
+            let s = score[y];
+            score[y] = score[y - 1];
+            score[y - 1] = s;
+            let c = order[y];
+            order[y] = order[y - 1];
+            order[y - 1] = c;
+            y -= 1;
+        }
+        n += 1;
+    }
+    order
+}
+
+/// `arrange`'s order, or the plain one from the middle outwards near the end of a game, where the
+/// search below a position is so small that the better order is not worth its price.
+#[total]
+fn order_for(cur: u64, mask: u64, empty: u8) -> [usize; 7]
+    requires small { mask < 2 ^ 49 }
+    ensures { play.IsOrder result }
+{
+    if empty >= 10 {
+        return arrange(cur, mask);
+    }
+    [3, 2, 4, 1, 5, 0, 6]
+}
+
+/// An answer about the outcome for the player to move, as a status: 0 a loss, 1 a draw, 2 a win.
+/// `cur` has that player's discs and `mask` all discs. The search looks only inside the window from
+/// `alpha` to `beta`, and `facts.Within` says what an answer means. `empty` is the number of empty
+/// cells, so the recursion is at most 42 calls deep. Every entry of `table` is true before the
+/// call and after it.
+#[total]
+fn solve(table: &mut Vec<u64>, cur: u64, mask: u64, empty: u8, alpha: u8, beta: u8) -> u8
+    requires small { (cur < 2 ^ 49) × (mask < 2 ^ 49) }
+    requires window { (alpha < beta) × (beta ≤ 2) }
+    requires position { memo.Position cur mask empty }
+    requires sound { memo.Table table.old }
+    ensures bound { result ≤ 2 }
+    ensures kept { memo.Table table.new }
+    ensures {
+        (board : rules.Board) (player : rules.Player) → bits.Shows cur mask board player
+        → facts.Within (rules.status (rules.outcome 6 board player)) alpha beta result
+    }
+{
+    // The discs of the player who moved last.
+    if alignment(cur ^ mask) {
+        return 0;
+    }
+    if empty == 0 {
+        return 1;
+    }
+
+    // Shortcut 1: a drop that completes four in a row wins. On the way, count the columns where
+    // the other player has such a drop, up to two, and keep the last of them.
+    let mut nthreat: u8 = 0;
+    let mut only: usize = 0;
+    let mut k: usize = 0;
+    while k < 7 {
+        if wins(cur, mask, k) {
+            return 2;
+        }
+        if wins(cur ^ mask, mask, k) {
+            nthreat = if nthreat == 0 { 1 } else { 2 };
+            only = k;
+        }
+        k += 1;
+    }
+    // Shortcut 2: the other player has two winning drops, and one drop cannot block both.
+    if nthreat >= 2 {
+        return 0;
+    }
+    // Shortcuts 3 and 4: mark the columns where a drop loses at once. That is a drop under a cell
+    // where the other player then completes four, and, if the other player has a winning drop,
+    // every drop but the one that blocks it.
+    let mut skip: u64 = 0;
+    let mut any = false;
+    let mut j: usize = 0;
+    while j < 7 {
+        let m = drop_cell(mask, j);
+        if m != 0 {
+            if wins(cur ^ mask, mask | m, j) {
+                skip = mark(skip, j);
+            } else if nthreat == 1 {
+                if j != only {
+                    skip = mark(skip, j);
+                } else {
+                    any = true;
+                }
+            } else {
+                any = true;
+            }
+        }
+        j += 1;
+    }
+    // Shortcut 5: every drop loses at once.
+    if !any {
+        return 0;
+    }
+    // Shortcut 6: nobody completes four with the last two discs, since the mover has no winning
+    // drop and some drop leaves the other player none.
+    if empty <= 2 {
+        return 1;
+    }
+
+    // What the table already says about this position.
+    let key = cur + mask + 4432676798593;
+    let slot = slot_of(key, empty);
+    let e = table[slot];
+    let lo = lower(e, key);
+    let hi = upper(e, key);
+    if lo >= beta {
+        return lo;
+    }
+    if hi <= alpha {
+        return hi;
+    }
+    if lo == hi {
+        return lo;
+    }
+    let a = if lo > alpha { lo } else { alpha };
+    let b = if hi < beta { hi } else { beta };
+
+    let order = order_for(cur, mask, empty);
+    let mut best = 0;
+    let mut i = 0;
+    while i < 7 && best < b {
+        let c = order[i];
+        let cell = drop_cell(mask, c);
+        if cell != 0 {
+            let out = marked(skip, c);
+            if !out {
+                let low = if best > a { best } else { a };
+                let mine = 2 - solve(table, cur ^ mask, mask | cell, empty - 1, 2 - b, 2 - low);
+                if mine > best {
+                    best = mine;
+                }
+            }
+        }
+        i += 1;
+    }
+
+    // What the search found, for the next visit: a bound if it stopped at an edge of its window.
+    let kind: u64 = if best >= b {
+        1
+    } else if best <= a {
+        2
+    } else {
+        3
+    };
+    table[slot] = pack(key, kind, best);
+    best
+}
+
+/// A drop that wins for the player to move, or 7 if there is none. `cur`, `mask` and `empty` are the
+/// position as in `solve`, and the game must not be over: `room` says that there is an empty cell,
+/// and the last clause speaks of boards where the other player has no four in a row.
+///
+/// A drop that completes four is taken at once. Otherwise the search is asked, column by column in
+/// the order of `arrange`, whether the other player is lost after it. It is asked only that: the window
+/// from 0 to 1 has no place for the difference between a draw and a win.
+#[total]
+pub fn winning_move(table: &mut Vec<u64>, cur: u64, mask: u64, empty: u8) -> usize
+    requires small { (cur < 2 ^ 49) × (mask < 2 ^ 49) }
+    requires position { memo.Position cur mask empty }
+    requires room { 0 < empty }
+    requires sound { memo.Table table.old }
+    ensures bound { result ≤ 7 }
+    ensures kept { memo.Table table.new }
+    ensures {
+        (board : rules.Board) (player : rules.Player) → bits.Shows cur mask board player
+        → rules.has_four 6 board (rules.other player) ≡ false
+        → play.Answer 6 board player result
+    }
+{
+    let mut k: usize = 0;
+    while k < 7 {
+        if wins(cur, mask, k) {
+            return k;
+        }
+        k += 1;
+    }
+    let order = arrange(cur, mask);
+    let mut i: usize = 0;
+    while i < 7 {
+        let c = order[i];
+        let cell = drop_cell(mask, c);
+        if cell != 0 {
+            let theirs = solve(table, cur ^ mask, mask | cell, empty - 1, 0, 1);
+            if theirs == 0 {
+                return c;
+            }
+        }
+        i += 1;
+    }
+    7
+}
