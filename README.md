@@ -73,7 +73,15 @@ the list. If you find one that should be refused and isn't, open an issue. I wan
 ## Play against it
 
 [`bot7/`](bot7/README.md) is a second program, with a promise of its own: it moves first, and it never
-loses or draws a game, whatever you play. It needs the same Rattle build.
+loses or draws a game, whatever you play. You don't need Rattle to play it. On 64-bit Linux with Python 3:
+
+```sh
+curl -L https://github.com/raid-teyar/connect-four-proof/releases/download/bot-1/connect-four-bot.tar.gz | tar xz
+python3 connect-four-bot/play.py
+```
+
+It needs 512 MiB and a processor from Intel since 2013 (Haswell) or from AMD since 2017 (Zen). To play the one
+you built yourself, with the Rattle build from above:
 
 ```sh
 bazel build //bot7:bot7

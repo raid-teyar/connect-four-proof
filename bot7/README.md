@@ -9,10 +9,25 @@ game ends only when the bot has four in a row.**
 
 ## Play
 
+Ready built, on 64-bit Linux with Python 3 and a processor from Intel since 2013 (Haswell) or from AMD
+since 2017 (Zen):
+
+```
+curl -L https://github.com/raid-teyar/connect-four-proof/releases/download/bot-1/connect-four-bot.tar.gz | tar xz
+python3 connect-four-bot/play.py
+```
+
+Or build it yourself with Rattle, which checks the proof on the way:
+
 ```
 bazel build //bot7:bot7
 python3 bot7/play.py
 ```
+
+The `bot7` in the download is the executable that the proving build in
+[`../artifacts/bot7-proving-build.txt`](../artifacts/bot7-proving-build.txt) made. Its sha256 is
+`9f8ef2f9306454ba7a68d9bd611e398ce877d5d8660d06f8d0d28914031f9864`. Two builds in two folders here gave the
+same bytes, so compare it with yours: `sha256sum bazel-bin/bot7/bot7`.
 
 The first drop takes about three minutes and 512 MiB, because the program searches the empty board first.
 Later answers come at once: that search has already found a drop for nearly everything you can do. `play.py` draws the board and passes your digits on. It is not proved, and nothing
