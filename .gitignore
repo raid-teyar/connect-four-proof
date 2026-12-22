@@ -1,0 +1,5 @@
+/bazel-*
+**/bazel-*
+out/
+*.o
+__pycache__/

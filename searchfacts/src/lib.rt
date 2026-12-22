@@ -1,0 +1,2 @@
+//! This crate has no code. `specs/Lib.antt` has facts about the rules' best drop that a search
+//! needs when it does not try the columns from left to right, or does not try them all.

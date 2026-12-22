@@ -1,0 +1,2 @@
+-- This crate has no code, so it has no goals to answer. Its proofs are checked examples of the rules.
+pub mod Examples

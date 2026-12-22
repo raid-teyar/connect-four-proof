@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The facts behind the shortcuts of //t7full: what the search may conclude about a 7×6 position
+# from the drops that complete four in a row, without searching it. Nothing here is trusted: the
+# definitions are the proofs' vocabulary, and every other line is a lemma that the proof checker
+# has read.
+rattle_library(
+    name = "connect_four_short7",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//bitfacts7:connect_four_bits7",
+        "//facts:connect_four_facts",
+        "//searchfacts:connect_four_search",
+        "//spec:connect_four",
+        "//tablefacts7:connect_four_table7",
+    ],
+)

@@ -1,0 +1,8 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The rules of Connect Four: specs/Lib.antt. The crate has no code of its own; every program in
+# this project that claims something about the game depends on it.
+rattle_library(
+    name = "connect_four",
+    visibility = ["//visibility:public"],
+)

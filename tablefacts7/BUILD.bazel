@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# What an entry of the transposition table means on the 7×6 board, and the facts the search with
+# a table needs: two positions with one key are one position, and a table stays sound when an
+# entry is written. Nothing here is trusted: the definitions are the proofs' vocabulary, and every
+# other line is a lemma that the proof checker has read.
+rattle_library(
+    name = "connect_four_table7",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//bitfacts7:connect_four_bits7",
+        "//facts:connect_four_facts",
+        "//spec:connect_four",
+    ],
+)

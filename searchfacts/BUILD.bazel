@@ -1,0 +1,14 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Facts about the rules' `best_drop` for a search that tries the columns in another order than
+# left to right: the best of the drops is the same in any order. For any board size. Nothing here
+# is trusted: the definitions are the proofs' vocabulary, and every other line is a lemma that
+# the proof checker has read.
+rattle_library(
+    name = "connect_four_search",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//facts:connect_four_facts",
+        "//spec:connect_four",
+    ],
+)

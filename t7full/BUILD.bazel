@@ -1,0 +1,19 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# The program of the 7×6 theorem: minimax with an alpha-beta window on bitboards, a transposition
+# table of 2^26 entries, the columns tried from the centre outwards, and six shortcuts before the
+# search of a position. `main`'s contract: the exit status is the outcome of the 7×6 game as the
+# rules in //spec define it. //shortfacts7 has the lemmas behind the shortcuts.
+rattle_binary(
+    name = "t7full",
+    o3 = True,
+    deps = [
+        "//bitfacts7:connect_four_bits7",
+        "//facts:connect_four_facts",
+        "//searchfacts:connect_four_search",
+        "//shortfacts7:connect_four_short7",
+        "//spec:connect_four",
+        "//tablefacts7:connect_four_table7",
+        "@rattle//library/std",
+    ],
+)

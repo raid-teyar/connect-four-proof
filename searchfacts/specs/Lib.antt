@@ -1,0 +1,232 @@
+-- Facts about the rules' `best_drop` for a search that tries the columns in an order of its own.
+-- The rules go through the columns from left to right. The best of the drops is the same in any
+-- order, and this file proves it, for any board size, and for the order 3, 2, 4, 1, 5, 0, 6.
+--
+-- None of this is trusted. The definitions are the proofs' vocabulary: no contract of a `main`
+-- names them. The rest are lemmas with their proofs.
+
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.connect_four.specs use
+    Board, Outcome, Player, best_drop, better, empty_cells, for_other, has_four, legal, loss, other, outcome,
+    outcome_with, play, status
+from Rattle.connect_four_facts.specs use Within, either, outcome_step, status_better, status_bound, within_cut
+from native.List use length
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- THE RULES' BEST DROP, FROM BOTH SIDES
+
+-- A legal drop is no better than the best drop.
+pub attained : (h : ℕ) (board : Board) (after : ℕ → Outcome) (n c : ℕ) → c < n → legal h board c ≡ true
+    → status (after c) ≤ status (best_drop h board after n)
+attained h board after zero c below is_legal = absurd (omega below)
+attained h board after (suc n) c below is_legal =
+  let rest = best_drop h board after n in
+  let cases : (c ≡ n) ⊎ (c < n) = omega in
+  elim cases [
+    | inl last ↦
+      let legal_n : legal h board n ≡ true = subst (λ k. legal h board k ≡ true) last is_legal in
+      let step : status (best_drop h board after (suc n)) ≡ status (better (after n) rest) =
+        ap status (ap (λ (t : Bool). cond t (better (after n) rest) rest) legal_n) in
+      omega (step, status_better (after n) rest, ap (λ k. status (after k)) last)
+    | inr before ↦
+      let below_rest = attained h board after n c before is_legal in
+      elim (either (legal h board n)) [
+        | inl is_n ↦
+          let step : status (best_drop h board after (suc n)) ≡ status (better (after n) rest) =
+            ap status (ap (λ (t : Bool). cond t (better (after n) rest) rest) is_n) in
+          omega (below_rest, step, status_better (after n) rest)
+        | inr not_n ↦
+          let step : status (best_drop h board after (suc n)) ≡ status rest =
+            ap status (ap (λ (t : Bool). cond t (better (after n) rest) rest) not_n) in
+          omega (below_rest, step)
+      ]
+  ]
+
+-- If no legal drop is better than `top`, the best drop is not.
+pub bounded : (h : ℕ) (board : Board) (after : ℕ → Outcome) (n top : ℕ)
+    → ((c : ℕ) → c < n → legal h board c ≡ true → status (after c) ≤ top)
+    → status (best_drop h board after n) ≤ top
+bounded h board after zero top all =
+  let base : status (best_drop h board after zero) ≡ 0 = refl in
+  omega base
+bounded h board after (suc n) top all =
+  let rest = best_drop h board after n in
+  let below = bounded h board after n top (λ c before is_legal. all c (omega before) is_legal) in
+  elim (either (legal h board n)) [
+    | inl is_n ↦
+      let step : status (best_drop h board after (suc n)) ≡ status (better (after n) rest) =
+        ap status (ap (λ (t : Bool). cond t (better (after n) rest) rest) is_n) in
+      omega (step, status_better (after n) rest, below, all n omega is_n)
+    | inr not_n ↦
+      let step : status (best_drop h board after (suc n)) ≡ status rest =
+        ap status (ap (λ (t : Bool). cond t (better (after n) rest) rest) not_n) in
+      omega (step, below)
+  ]
+
+-- THE BEST DROP IN AN ORDER
+
+-- The best number among the legal drops into the first `i` columns of an order, where a drop
+-- into column `c` has the number `value c`. With no legal drop among them it is 0, a loss.
+abbrev pub best_upto : ℕ → Board → (ℕ → ℕ) → (ℕ → ℕ) → ℕ → ℕ
+best_upto h board value order zero = 0
+best_upto h board value order (suc i) =
+  cond (legal h board (order i)) (max (value (order i)) (best_upto h board value order i)) (best_upto h board value order i)
+
+-- One more column, with the count written as code has it.
+pub best_upto_next : (h : ℕ) (board : Board) (value order : ℕ → ℕ) (i : ℕ)
+    → best_upto h board value order (i + 1)
+      ≡ cond (legal h board (order i)) (max (value (order i)) (best_upto h board value order i)) (best_upto h board value order i)
+best_upto_next h board value order i = let next : i + 1 ≡ suc i = omega in ap (λ n. best_upto h board value order n) next
+
+pub upto_attained : (h : ℕ) (board : Board) (value order : ℕ → ℕ) (i k : ℕ) → k < i → legal h board (order k) ≡ true
+    → value (order k) ≤ best_upto h board value order i
+upto_attained h board value order zero k below is_legal = absurd (omega below)
+upto_attained h board value order (suc i) k below is_legal =
+  let rest = best_upto h board value order i in
+  let cases : (k ≡ i) ⊎ (k < i) = omega in
+  elim cases [
+    | inl last ↦
+      let legal_i : legal h board (order i) ≡ true = subst (λ j. legal h board (order j) ≡ true) last is_legal in
+      let step : best_upto h board value order (suc i) ≡ max (value (order i)) rest =
+        ap (λ (t : Bool). cond t (max (value (order i)) rest) rest) legal_i in
+      omega (step, ap (λ j. value (order j)) last)
+    | inr before ↦
+      let below_rest = upto_attained h board value order i k before is_legal in
+      elim (either (legal h board (order i))) [
+        | inl is_i ↦
+          let step : best_upto h board value order (suc i) ≡ max (value (order i)) rest =
+            ap (λ (t : Bool). cond t (max (value (order i)) rest) rest) is_i in
+          omega (below_rest, step)
+        | inr not_i ↦
+          let step : best_upto h board value order (suc i) ≡ rest =
+            ap (λ (t : Bool). cond t (max (value (order i)) rest) rest) not_i in
+          omega (below_rest, step)
+      ]
+  ]
+
+pub upto_bounded : (h : ℕ) (board : Board) (value order : ℕ → ℕ) (i top : ℕ)
+    → ((k : ℕ) → k < i → legal h board (order k) ≡ true → value (order k) ≤ top)
+    → best_upto h board value order i ≤ top
+upto_bounded h board value order zero top all =
+  let base : best_upto h board value order zero ≡ 0 = refl in
+  omega base
+upto_bounded h board value order (suc i) top all =
+  let rest = best_upto h board value order i in
+  let below = upto_bounded h board value order i top (λ k before is_legal. all k (omega before) is_legal) in
+  elim (either (legal h board (order i))) [
+    | inl is_i ↦
+      let step : best_upto h board value order (suc i) ≡ max (value (order i)) rest =
+        ap (λ (t : Bool). cond t (max (value (order i)) rest) rest) is_i in
+      omega (step, below, all i omega is_i)
+    | inr not_i ↦
+      let step : best_upto h board value order (suc i) ≡ rest =
+        ap (λ (t : Bool). cond t (max (value (order i)) rest) rest) not_i in
+      omega (step, below)
+  ]
+
+-- More columns to choose from never make the best drop worse.
+pub upto_grows : (h : ℕ) (board : Board) (value order : ℕ → ℕ) (i more : ℕ)
+    → best_upto h board value order i ≤ best_upto h board value order (more + i)
+upto_grows h board value order i zero =
+  let same : zero + i ≡ i = omega in omega (ap (λ n. best_upto h board value order n) same)
+upto_grows h board value order i (suc more) =
+  let before = upto_grows h board value order i more in
+  let rest = best_upto h board value order (more + i) in
+  let next : suc more + i ≡ suc (more + i) = omega in
+  let whole = ap (λ n. best_upto h board value order n) next in
+  elim (either (legal h board (order (more + i)))) [
+    | inl is_legal ↦
+      omega (before, whole ∙ ap (λ (t : Bool). cond t (max (value (order (more + i))) rest) rest) is_legal)
+    | inr not_legal ↦
+      omega (before, whole ∙ ap (λ (t : Bool). cond t (max (value (order (more + i))) rest) rest) not_legal)
+  ]
+
+-- The order does not matter. If an order of the first `n` columns names each of them, the best
+-- drop in that order is the rules' best drop.
+pub any_order : (h : ℕ) (board : Board) (after : ℕ → Outcome) (order : ℕ → ℕ) (n : ℕ)
+    → ((k : ℕ) → k < n → order k < n)
+    → ((c : ℕ) → c < n → (k : ℕ) × (k < n) × (order k ≡ c))
+    → best_upto h board (λ c. status (after c)) order n ≡ status (best_drop h board after n)
+any_order h board after order n into onto =
+  let value : ℕ → ℕ = λ c. status (after c) in
+  let low : best_upto h board value order n ≤ status (best_drop h board after n) =
+    upto_bounded h board value order n (status (best_drop h board after n))
+      (λ k before is_legal. attained h board after n (order k) (into k before) is_legal) in
+  let high : status (best_drop h board after n) ≤ best_upto h board value order n =
+    bounded h board after n (best_upto h board value order n) (λ c before is_legal.
+      let found = onto c before in
+      let there : legal h board (order found.0) ≡ true = subst (λ x. legal h board x ≡ true) (sym found.2) is_legal in
+      subst (λ x. status (after x) ≤ best_upto h board value order n) found.2
+        (upto_attained h board value order n found.0 found.1 there)) in
+  omega (low, high)
+
+-- THE END OF THE SEARCH OF A POSITION
+
+-- The loop over the columns, in its order, has stopped: after the last column or because `best`
+-- reached the top of the window. Then `best` answers for the position, by the rules' `outcome`.
+pub ordered_done : (h n cells a b best i : ℕ) (board : Board) (p : Player) (order : ℕ → ℕ)
+    → length board ≡ n → cells ≡ empty_cells h board → cells ≢ 0 → has_four h board (other p) ≡ false → a < b → i ≤ n
+    → (n ≤ i) ⊎ ((i < n) × (b ≤ best))
+    → ((k : ℕ) → k < n → order k < n)
+    → ((c : ℕ) → c < n → (k : ℕ) × (k < n) × (order k ≡ c))
+    → Within (best_upto h board (λ k. status (for_other (outcome_with (cells - 1) h (play board k p) (other p)))) order i) a b best
+    → Within (status (outcome h board p)) a b best
+ordered_done h n cells a b best i board p order wide_board cells_is some_empty nothing wide small_i stopped into onto so_far =
+  let left = cells - 1 in
+  let after : ℕ → Outcome = λ k. for_other (outcome_with left h (play board k p) (other p)) in
+  let value : ℕ → ℕ = λ k. status (after k) in
+  let whole : suc left ≡ empty_cells h board = omega (cells_is, some_empty) in
+  let all_is : best_upto h board value order n ≡ status (outcome h board p) =
+    any_order h board after order n into onto
+      ∙ ap (λ m. status (best_drop h board after m)) (sym wide_board)
+      ∙ sym (ap status (outcome_step left h board p nothing))
+      ∙ ap (λ m. status (outcome_with m h board p)) whole in
+  let for_all : Within (best_upto h board value order n) a b best = elim stopped [
+    | inl done ↦
+      let all : i ≡ n = omega (done, small_i) in
+      subst (λ m. Within (best_upto h board value order m) a b best) all so_far
+    | inr cut ↦
+      let more = n - i in
+      let sum : more + i ≡ n = omega cut.0 in
+      let grows : best_upto h board value order i ≤ best_upto h board value order n =
+        subst (λ m. best_upto h board value order i ≤ best_upto h board value order m) sum
+          (upto_grows h board value order i more) in
+      within_cut (best_upto h board value order i) (best_upto h board value order n) a b best wide cut.1 grows so_far
+  ] in
+  subst (λ v. Within v a b best) all_is for_all
+
+-- THE CENTRE-FIRST ORDER OF SEVEN COLUMNS
+
+-- The middle column first, then outwards: 3, 2, 4, 1, 5, 0, 6.
+abbrev pub centre : ℕ → ℕ
+centre zero = 3
+centre (suc zero) = 2
+centre (suc (suc zero)) = 4
+centre (suc (suc (suc zero))) = 1
+centre (suc (suc (suc (suc zero)))) = 5
+centre (suc (suc (suc (suc (suc zero))))) = 0
+centre (suc (suc (suc (suc (suc (suc zero)))))) = 6
+centre (suc (suc (suc (suc (suc (suc (suc i))))))) = 0
+
+pub centre_into : (k : ℕ) → k < 7 → centre k < 7
+centre_into zero below = omega
+centre_into (suc zero) below = omega
+centre_into (suc (suc zero)) below = omega
+centre_into (suc (suc (suc zero))) below = omega
+centre_into (suc (suc (suc (suc zero)))) below = omega
+centre_into (suc (suc (suc (suc (suc zero))))) below = omega
+centre_into (suc (suc (suc (suc (suc (suc zero)))))) below = omega
+centre_into (suc (suc (suc (suc (suc (suc (suc k))))))) below = absurd (omega below)
+
+-- Each of the seven columns is in it.
+pub centre_onto : (c : ℕ) → c < 7 → (k : ℕ) × (k < 7) × (centre k ≡ c)
+centre_onto zero below = (5, omega, refl)
+centre_onto (suc zero) below = (3, omega, refl)
+centre_onto (suc (suc zero)) below = (1, omega, refl)
+centre_onto (suc (suc (suc zero))) below = (0, omega, refl)
+centre_onto (suc (suc (suc (suc zero)))) below = (2, omega, refl)
+centre_onto (suc (suc (suc (suc (suc zero))))) below = (4, omega, refl)
+centre_onto (suc (suc (suc (suc (suc (suc zero)))))) below = (6, omega, refl)
+centre_onto (suc (suc (suc (suc (suc (suc (suc c))))))) below = absurd (omega below)

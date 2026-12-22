@@ -1,0 +1,35 @@
+-- How this program's sixteen bytes stand for a board. This is the proof's vocabulary and no part of
+-- the rules: `main`'s contract names only the rules in //spec.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.connect_four.specs use Board, Player, column, first, second
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use cond
+from std.Logic use ◌⊎◌
+from std.List use List
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- A cell's byte: 0 for no disc, 1 for a disc of the first player, 2 for one of the second.
+abbrev pub code : Option Player → ℕ
+code none = 0
+code (some first) = 1
+code (some second) = 2
+
+-- The player that a byte names.
+abbrev pub player_of : ℕ → Player
+player_of byte = cond (eqb byte 1) first second
+
+-- A byte that names a player.
+abbrev pub IsPlayer : ℕ → Type 0
+IsPlayer byte = (byte ≡ 1) ⊎ (byte ≡ 2)
+
+-- The bytes show this board: four columns of at most four discs, and the cell in column `c`, row
+-- `r` is the byte at `c * 4 + r`.
+abbrev pub Shows : List ℕ → Board → Type 0
+Shows cells board =
+  (length cells ≡ 16)
+  × (length board ≡ 4)
+  × ((c : ℕ) → c < 4 → length (column board c) ≤ 4)
+  × ((c r : ℕ) → c < 4 → r < 4 → get_elem? cells (c * 4 + r) ≡ some (code (get_elem? (column board c) r)))

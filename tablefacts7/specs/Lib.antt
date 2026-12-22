@@ -1,0 +1,461 @@
+-- What an entry of the transposition table means, and facts about entries, keys and tables, for
+-- the 7×6 board. This is //tablefacts with the numbers of the 7×6 board and a table of 2^26 entries.
+--
+-- An entry is the number `key * 256 + kind * 64 + number`. The key of a position is `cur + mask`
+-- plus a constant. Kind 0 says nothing, 1 says that the position's own number (0 a loss for the
+-- player to move, 1 a draw, 2 a win) is at least `number`, 2 that it is at most that, and 3 that
+-- it is that.
+--
+-- None of this is trusted. The definitions are the proofs' vocabulary: no contract of a `main`
+-- names them. The rest are lemmas with their proofs.
+
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, max, min, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.connect_four.specs use
+    Board, Column, Outcome, Player, best_drop, column, empty, empty_cells, first, for_other, has_four, other, outcome,
+    outcome_with, play, status
+from Rattle.connect_four_bits7.specs use
+    Filled, Fits, Shows, Stones, column_digit, filled_at, own_in_pile, shows_drop, shows_empty
+from Rattle.connect_four_facts.specs use Within, best_drop_grows, either, empty_cells_play, outcome_step, within_cut
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from native.Bits use
+    bit_and-div-two-pow, bit_and-le_right, bit_and-mod-two-pow, bit_and-two-pow-sub-one, eq_of_test_bit-eq,
+    mul-two-pow-bit_or, test_bit, test_bit-bit_and, two-pow-pos
+from native.Bool use ltb, ltb-eq-false_iff, ltb-eq-true_iff
+from native.List use
+    get_elem?, get_elem?-eq-get_or, get_or, get_or-eq_default, get_or-replicate, get_or-set-ne, get_or-set_same, length, length-replicate, length-set,
+    replicate, set, set_of_length-le
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- THE VOCABULARY
+
+-- What an entry of this kind with this number says of a position whose own number is `value`.
+abbrev pub Bound : ℕ → ℕ → ℕ → Type 0
+Bound kind number value = (kind ≡ 1 → number ≤ value) × (kind ≡ 2 → value ≤ number) × (kind ≡ 3 → number ≡ value)
+
+-- The entry `e`, read for the position with this key and this number: if the entry has that key,
+-- what it says is true.
+abbrev pub Known : ℕ → ℕ → ℕ → Type 0
+Known e key value = e / 256 ≡ key → Bound (e / 64 % 4) (e % 64) value
+
+-- The entry is true: of any position that has its key. The number of a position is the status of
+-- its outcome by the rules, for the player to move.
+abbrev pub EntryOk : ℕ → Type 0
+EntryOk e = (cur mask : ℕ) (board : Board) (p : Player) → cur < 2 ^ 49 → mask < 2 ^ 49 → Shows cur mask board p
+  → Known e (cur + mask + 4432676798593) (status (outcome 6 board p))
+
+-- The table has 67,108,864 entries, and each is true.
+abbrev pub Table : List ℕ → Type 0
+Table entries = (length entries ≡ 67108864) × ((i : ℕ) → EntryOk (get_or entries i 0))
+
+-- The two words are those of some board, which has this many empty cells.
+abbrev pub Position : ℕ → ℕ → ℕ → Type 0
+Position cur mask cells = (board : Board) × (p : Player) × Shows cur mask board p × (cells ≡ empty_cells 6 board)
+
+-- EMPTY CELLS
+
+-- Two boards with the same word for their discs have piles of the same heights.
+pub heights_same : (mask : ℕ) (b d : Board) → Fits b → Filled mask b → Fits d → Filled mask d → (c : ℕ)
+    → length (column b c) ≡ length (column d c)
+heights_same mask b d fits_b filled_b fits_d filled_d c =
+  let row : (r : ℕ) → r < 7 → ltb r (length (column b c)) ≡ ltb r (length (column d c)) =
+    λ r low. sym (filled_at mask b filled_b (c * 7 + r) c r refl low) ∙ filled_at mask d filled_d (c * 7 + r) c r refl low in
+  grind only (row 0 omega, row 1 omega, row 2 omega, row 3 omega, row 4 omega, row 5 omega, fits_b.1 c, fits_d.1 c)
+
+-- Boards with as many columns and piles of the same heights have as many empty cells.
+pub empty_cells_same : (n : ℕ) (b d : Board) → length b ≡ length d → ((c : ℕ) → length (column b c) ≡ length (column d c))
+    → empty_cells n b ≡ empty_cells n d
+empty_cells_same n [] [] wide piles = refl
+empty_cells_same n [] (y ∷ ys) wide piles = absurd (omega wide)
+empty_cells_same n (x ∷ xs) [] wide piles = absurd (omega wide)
+empty_cells_same n (x ∷ xs) (y ∷ ys) wide piles =
+  let head : length x ≡ length y = piles 0 in
+  let tail = empty_cells_same n xs ys (omega wide) (λ c. piles (suc c)) in
+  omega (head, tail)
+
+-- So the count of empty cells that came with the words is the count of any board they show.
+pub cells_of : (cur mask cells : ℕ) → Position cur mask cells → (board : Board) (p : Player) → Shows cur mask board p
+    → cells ≡ empty_cells 6 board
+cells_of cur mask cells position board p shows =
+  let known = position.0 in
+  let theirs = position.2 in
+  position.3
+    ∙ empty_cells_same 6 known board (theirs.0.0 ∙ sym shows.0.0)
+        (heights_same mask known board theirs.0 theirs.2 shows.0 shows.2)
+
+-- The empty board, with its forty-two empty cells.
+empty_cells_empty : empty_cells 6 (empty 7) ≡ 42
+unfolding replicate
+empty_cells_empty = refl
+
+pub position_empty : Position 0 0 42
+position_empty = (empty 7, first, shows_empty first, sym empty_cells_empty)
+
+-- A DROP
+
+-- The code's `drop_cell` gives a bit exactly if the column has room, and then it is the bit of
+-- the cell where the disc lands.
+pub drop_room : (cell c h : ℕ) → cell ≡ cond (ltb h 6) (2 ^ (c * 7 + h)) 0 → cell ≢ 0 → (h < 6) × (cell ≡ 2 ^ (c * 7 + h))
+drop_room cell c h is there =
+  elim (either (ltb h 6)) [
+    | inl fewer ↦ ((ltb-eq-true_iff h 6).0 fewer, is ∙ ap (λ (b : Bool). cond b (2 ^ (c * 7 + h)) 0) fewer)
+    | inr four ↦ absurd (there (is ∙ ap (λ (b : Bool). cond b (2 ^ (c * 7 + h)) 0) four))
+  ]
+
+pub drop_full : (cell c h : ℕ) → cell ≡ cond (ltb h 6) (2 ^ (c * 7 + h)) 0 → cell ≡ 0 → 6 ≤ h
+drop_full cell c h is gone =
+  elim (either (ltb h 6)) [
+    | inl fewer ↦
+      absurd (omega (two-pow-pos (c * 7 + h), sym gone ∙ is ∙ ap (λ (b : Bool). cond b (2 ^ (c * 7 + h)) 0) fewer))
+    | inr four ↦ (ltb-eq-false_iff h 6).0 four
+  ]
+
+-- After a drop, the words are again those of some board, with one empty cell fewer.
+pub position_drop : (cur mask cells cell c : ℕ) → Position cur mask cells → c < 7 → cell ≢ 0
+    → ((board : Board) → Fits board → Filled mask board
+      → cell ≡ cond (ltb (length (column board c)) 6) (2 ^ (c * 7 + length (column board c))) 0)
+    → Position (bit_xor cur mask) (bit_or mask cell) (cells - 1)
+position_drop cur mask cells cell c position inside there drops =
+  let board = position.0 in
+  let p = position.1 in
+  let shows = position.2 in
+  let room = drop_room cell c (length (column board c)) (drops board shows.0 shows.2) there in
+  ( play board c p
+  , other p
+  , subst (λ m. Shows (bit_xor cur mask) (bit_or mask m) (play board c p) (other p)) (sym room.1)
+      (shows_drop cur mask board p c shows inside room.0)
+  , omega (empty_cells_play 6 board c p (omega (shows.0.0, inside)) room.0, position.3)
+  )
+
+-- KEYS
+
+-- A disc is one of all discs: `cur` has no bit that `mask` lacks.
+pub covered : (cur mask : ℕ) (board : Board) (q : Player) → Stones cur board q → Filled mask board → bit_and cur mask ≡ cur
+covered cur mask board q stones filled =
+  eq_of_test_bit-eq (bit_and cur mask) cur (λ i.
+    grind only (test_bit-bit_and cur mask i, stones i, filled i, own_in_pile (column board (i / 7)) q (i % 7)))
+
+-- So, column by column, the five bits of `cur` are a number no larger than those of `mask`.
+pub digit_le : (cur mask k : ℕ) → bit_and cur mask ≡ cur → cur / 2 ^ k % 2 ^ 7 ≤ mask / 2 ^ k % 2 ^ 7
+digit_le cur mask k inside =
+  let down = bit_and-div-two-pow k cur mask in
+  let cut = bit_and-mod-two-pow 7 (cur / 2 ^ k) (mask / 2 ^ k) in
+  let both : cur / 2 ^ k % 2 ^ 7 ≡ bit_and (cur / 2 ^ k % 2 ^ 7) (mask / 2 ^ k % 2 ^ 7) =
+    ap (λ x. x / 2 ^ k % 2 ^ 7) (sym inside) ∙ ap (λ x. x % 2 ^ 7) down ∙ cut in
+  subst (λ x. x ≤ mask / 2 ^ k % 2 ^ 7) (sym both) (bit_and-le_right (cur / 2 ^ k % 2 ^ 7) (mask / 2 ^ k % 2 ^ 7))
+
+-- A column of `mask` with `h` discs is the number `m`, one of 0, 1, 3, 7, 15, 31 and 63. The sum
+-- of it and of a number `u` that is no larger tells which: the sums for each lie apart.
+abbrev rank : ℕ → ℕ
+rank s =
+  cond (ltb s 1) 0 (cond (ltb s 3) 1 (cond (ltb s 7) 3 (cond (ltb s 15) 7 (cond (ltb s 31) 15 (cond (ltb s 63) 31 63)))))
+
+digit_rank : (h m u : ℕ) → h ≤ 6 → m ≡ 2 ^ h - 1 → u ≤ m → m ≡ rank (u + m)
+digit_rank zero m u small is under = grind only (is, under)
+digit_rank (suc zero) m u small is under = grind only (is, under)
+digit_rank (suc (suc zero)) m u small is under = grind only (is, under)
+digit_rank (suc (suc (suc zero))) m u small is under = grind only (is, under)
+digit_rank (suc (suc (suc (suc zero)))) m u small is under = grind only (is, under)
+digit_rank (suc (suc (suc (suc (suc zero))))) m u small is under = grind only (is, under)
+digit_rank (suc (suc (suc (suc (suc (suc zero)))))) m u small is under = grind only (is, under)
+digit_rank (suc (suc (suc (suc (suc (suc (suc h))))))) m u small is under = absurd (omega small)
+
+digit_small : (h m : ℕ) → h ≤ 6 → m ≡ 2 ^ h - 1 → m ≤ 63
+digit_small zero m small is = omega is
+digit_small (suc zero) m small is = omega is
+digit_small (suc (suc zero)) m small is = omega is
+digit_small (suc (suc (suc zero))) m small is = omega is
+digit_small (suc (suc (suc (suc zero)))) m small is = omega is
+digit_small (suc (suc (suc (suc (suc zero))))) m small is = omega is
+digit_small (suc (suc (suc (suc (suc (suc zero)))))) m small is = omega is
+digit_small (suc (suc (suc (suc (suc (suc (suc h))))))) m small is = absurd (omega small)
+
+-- One column of two positions: if the sums of the two numbers agree, so do the numbers.
+pub digits_same : (h g m n u v : ℕ) → h ≤ 6 → g ≤ 6 → m ≡ 2 ^ h - 1 → n ≡ 2 ^ g - 1 → u ≤ m → v ≤ n → u + m ≡ v + n
+    → (u ≡ v) × (m ≡ n)
+digits_same h g m n u v small_h small_g is_m is_n under_m under_n sums =
+  let same : m ≡ n = digit_rank h m u small_h is_m under_m ∙ ap rank sums ∙ sym (digit_rank g n v small_g is_n under_n) in
+  (omega (same, sums), same)
+
+-- No two positions have the same key. In a column, the two numbers add up to 126 at most, so the
+-- sum of two words has, in each column's seven bits, the sum of the two numbers of that column,
+-- with nothing carried into the next. From the lowest column up, that sum gives both numbers.
+pub key_unique : (cur mask cur2 mask2 : ℕ) (b d : Board) (p q : Player)
+    → cur < 2 ^ 49 → mask < 2 ^ 49 → cur2 < 2 ^ 49 → mask2 < 2 ^ 49
+    → Shows cur mask b p → Shows cur2 mask2 d q → cur + mask ≡ cur2 + mask2
+    → (cur ≡ cur2) × (mask ≡ mask2)
+key_unique cur mask cur2 mask2 b d p q small_cur small_mask small_cur2 small_mask2 shows shows2 sums =
+  let inside = covered cur mask b p shows.1 shows.2 in
+  let inside2 = covered cur2 mask2 d q shows2.1 shows2.2 in
+  let h : ℕ → ℕ = λ c. length (column b c) in
+  let g : ℕ → ℕ = λ c. length (column d c) in
+  -- column 0
+  let m0 : mask / 1 % 128 ≡ 2 ^ h 0 - 1 = column_digit mask b shows.0 shows.2 0 in
+  let n0 : mask2 / 1 % 128 ≡ 2 ^ g 0 - 1 = column_digit mask2 d shows2.0 shows2.2 0 in
+  let u0 : cur / 1 % 128 ≤ mask / 1 % 128 = digit_le cur mask 0 inside in
+  let v0 : cur2 / 1 % 128 ≤ mask2 / 1 % 128 = digit_le cur2 mask2 0 inside2 in
+  let s0 : cur / 1 % 128 + mask / 1 % 128 ≡ cur2 / 1 % 128 + mask2 / 1 % 128 =
+    omega (sums, u0, v0, digit_small (h 0) (mask / 1 % 128) (shows.0.1 0) m0,
+      digit_small (g 0) (mask2 / 1 % 128) (shows2.0.1 0) n0) in
+  let d0 = digits_same (h 0) (g 0) (mask / 1 % 128) (mask2 / 1 % 128) (cur / 1 % 128) (cur2 / 1 % 128)
+    (shows.0.1 0) (shows2.0.1 0) m0 n0 u0 v0 s0 in
+  let r0 : cur / 128 + mask / 128 ≡ cur2 / 128 + mask2 / 128 = omega (sums, d0.0, d0.1) in
+  -- column 1
+  let m1 : mask / 128 % 128 ≡ 2 ^ h 1 - 1 = column_digit mask b shows.0 shows.2 1 in
+  let n1 : mask2 / 128 % 128 ≡ 2 ^ g 1 - 1 = column_digit mask2 d shows2.0 shows2.2 1 in
+  let u1 : cur / 128 % 128 ≤ mask / 128 % 128 = digit_le cur mask 7 inside in
+  let v1 : cur2 / 128 % 128 ≤ mask2 / 128 % 128 = digit_le cur2 mask2 7 inside2 in
+  let s1 : cur / 128 % 128 + mask / 128 % 128 ≡ cur2 / 128 % 128 + mask2 / 128 % 128 =
+    omega (r0, u1, v1, digit_small (h 1) (mask / 128 % 128) (shows.0.1 1) m1,
+      digit_small (g 1) (mask2 / 128 % 128) (shows2.0.1 1) n1) in
+  let d1 = digits_same (h 1) (g 1) (mask / 128 % 128) (mask2 / 128 % 128) (cur / 128 % 128) (cur2 / 128 % 128)
+    (shows.0.1 1) (shows2.0.1 1) m1 n1 u1 v1 s1 in
+  let r1 : cur / 16384 + mask / 16384 ≡ cur2 / 16384 + mask2 / 16384 = omega (r0, d1.0, d1.1) in
+  -- column 2
+  let m2 : mask / 16384 % 128 ≡ 2 ^ h 2 - 1 = column_digit mask b shows.0 shows.2 2 in
+  let n2 : mask2 / 16384 % 128 ≡ 2 ^ g 2 - 1 = column_digit mask2 d shows2.0 shows2.2 2 in
+  let u2 : cur / 16384 % 128 ≤ mask / 16384 % 128 = digit_le cur mask 14 inside in
+  let v2 : cur2 / 16384 % 128 ≤ mask2 / 16384 % 128 = digit_le cur2 mask2 14 inside2 in
+  let s2 : cur / 16384 % 128 + mask / 16384 % 128 ≡ cur2 / 16384 % 128 + mask2 / 16384 % 128 =
+    omega (r1, u2, v2, digit_small (h 2) (mask / 16384 % 128) (shows.0.1 2) m2,
+      digit_small (g 2) (mask2 / 16384 % 128) (shows2.0.1 2) n2) in
+  let d2 = digits_same (h 2) (g 2) (mask / 16384 % 128) (mask2 / 16384 % 128) (cur / 16384 % 128) (cur2 / 16384 % 128)
+    (shows.0.1 2) (shows2.0.1 2) m2 n2 u2 v2 s2 in
+  let r2 : cur / 2097152 + mask / 2097152 ≡ cur2 / 2097152 + mask2 / 2097152 = omega (r1, d2.0, d2.1) in
+  -- column 3
+  let m3 : mask / 2097152 % 128 ≡ 2 ^ h 3 - 1 = column_digit mask b shows.0 shows.2 3 in
+  let n3 : mask2 / 2097152 % 128 ≡ 2 ^ g 3 - 1 = column_digit mask2 d shows2.0 shows2.2 3 in
+  let u3 : cur / 2097152 % 128 ≤ mask / 2097152 % 128 = digit_le cur mask 21 inside in
+  let v3 : cur2 / 2097152 % 128 ≤ mask2 / 2097152 % 128 = digit_le cur2 mask2 21 inside2 in
+  let s3 : cur / 2097152 % 128 + mask / 2097152 % 128 ≡ cur2 / 2097152 % 128 + mask2 / 2097152 % 128 =
+    omega (r2, u3, v3, digit_small (h 3) (mask / 2097152 % 128) (shows.0.1 3) m3,
+      digit_small (g 3) (mask2 / 2097152 % 128) (shows2.0.1 3) n3) in
+  let d3 = digits_same (h 3) (g 3) (mask / 2097152 % 128) (mask2 / 2097152 % 128) (cur / 2097152 % 128) (cur2 / 2097152 % 128)
+    (shows.0.1 3) (shows2.0.1 3) m3 n3 u3 v3 s3 in
+  let r3 : cur / 268435456 + mask / 268435456 ≡ cur2 / 268435456 + mask2 / 268435456 = omega (r2, d3.0, d3.1) in
+  -- column 4
+  let m4 : mask / 268435456 % 128 ≡ 2 ^ h 4 - 1 = column_digit mask b shows.0 shows.2 4 in
+  let n4 : mask2 / 268435456 % 128 ≡ 2 ^ g 4 - 1 = column_digit mask2 d shows2.0 shows2.2 4 in
+  let u4 : cur / 268435456 % 128 ≤ mask / 268435456 % 128 = digit_le cur mask 28 inside in
+  let v4 : cur2 / 268435456 % 128 ≤ mask2 / 268435456 % 128 = digit_le cur2 mask2 28 inside2 in
+  let s4 : cur / 268435456 % 128 + mask / 268435456 % 128 ≡ cur2 / 268435456 % 128 + mask2 / 268435456 % 128 =
+    omega (r3, u4, v4, digit_small (h 4) (mask / 268435456 % 128) (shows.0.1 4) m4,
+      digit_small (g 4) (mask2 / 268435456 % 128) (shows2.0.1 4) n4) in
+  let d4 = digits_same (h 4) (g 4) (mask / 268435456 % 128) (mask2 / 268435456 % 128) (cur / 268435456 % 128) (cur2 / 268435456 % 128)
+    (shows.0.1 4) (shows2.0.1 4) m4 n4 u4 v4 s4 in
+  let r4 : cur / 34359738368 + mask / 34359738368 ≡ cur2 / 34359738368 + mask2 / 34359738368 = omega (r3, d4.0, d4.1) in
+  -- column 5
+  let m5 : mask / 34359738368 % 128 ≡ 2 ^ h 5 - 1 = column_digit mask b shows.0 shows.2 5 in
+  let n5 : mask2 / 34359738368 % 128 ≡ 2 ^ g 5 - 1 = column_digit mask2 d shows2.0 shows2.2 5 in
+  let u5 : cur / 34359738368 % 128 ≤ mask / 34359738368 % 128 = digit_le cur mask 35 inside in
+  let v5 : cur2 / 34359738368 % 128 ≤ mask2 / 34359738368 % 128 = digit_le cur2 mask2 35 inside2 in
+  let s5 : cur / 34359738368 % 128 + mask / 34359738368 % 128 ≡ cur2 / 34359738368 % 128 + mask2 / 34359738368 % 128 =
+    omega (r4, u5, v5, digit_small (h 5) (mask / 34359738368 % 128) (shows.0.1 5) m5,
+      digit_small (g 5) (mask2 / 34359738368 % 128) (shows2.0.1 5) n5) in
+  let d5 = digits_same (h 5) (g 5) (mask / 34359738368 % 128) (mask2 / 34359738368 % 128) (cur / 34359738368 % 128) (cur2 / 34359738368 % 128)
+    (shows.0.1 5) (shows2.0.1 5) m5 n5 u5 v5 s5 in
+  let r5 : cur / 4398046511104 + mask / 4398046511104 ≡ cur2 / 4398046511104 + mask2 / 4398046511104 = omega (r4, d5.0, d5.1) in
+  -- column 6
+  let m6 : mask / 4398046511104 % 128 ≡ 2 ^ h 6 - 1 = column_digit mask b shows.0 shows.2 6 in
+  let n6 : mask2 / 4398046511104 % 128 ≡ 2 ^ g 6 - 1 = column_digit mask2 d shows2.0 shows2.2 6 in
+  let u6 : cur / 4398046511104 % 128 ≤ mask / 4398046511104 % 128 = digit_le cur mask 42 inside in
+  let v6 : cur2 / 4398046511104 % 128 ≤ mask2 / 4398046511104 % 128 = digit_le cur2 mask2 42 inside2 in
+  let s6 : cur / 4398046511104 % 128 + mask / 4398046511104 % 128 ≡ cur2 / 4398046511104 % 128 + mask2 / 4398046511104 % 128 =
+    omega (r5, u6, v6, digit_small (h 6) (mask / 4398046511104 % 128) (shows.0.1 6) m6,
+      digit_small (g 6) (mask2 / 4398046511104 % 128) (shows2.0.1 6) n6) in
+  let d6 = digits_same (h 6) (g 6) (mask / 4398046511104 % 128) (mask2 / 4398046511104 % 128) (cur / 4398046511104 % 128) (cur2 / 4398046511104 % 128)
+    (shows.0.1 6) (shows2.0.1 6) m6 n6 u6 v6 s6 in
+  ( omega (small_cur, small_cur2, d0.0, d1.0, d2.0, d3.0, d4.0, d5.0, d6.0)
+  , omega (small_mask, small_mask2, d0.1, d1.1, d2.1, d3.1, d4.1, d5.1, d6.1)
+  )
+
+-- ENTRIES
+
+-- The parts of an entry that the code puts together with shifts and `|`. A shift of a 64-bit word
+-- drops what leaves the word, and nothing does here.
+pub packed : (key kind number : ℕ) → key < 2 ^ 56 → kind < 4 → number < 64
+    → let e = bit_or (bit_or ((key * 2 ^ 8) % 2 ^ 64) ((kind * 2 ^ 6) % 2 ^ 64)) number in
+      (e / 256 ≡ key) × (e / 64 % 4 ≡ kind) × (e % 64 ≡ number)
+packed key kind number small_key small_kind small_number =
+  let whole_key : (key * 2 ^ 8) % 2 ^ 64 ≡ key * 2 ^ 8 = omega small_key in
+  let whole_kind : (kind * 2 ^ 6) % 2 ^ 64 ≡ kind * 2 ^ 6 = omega small_kind in
+  let upper : bit_or (key * 2 ^ 8) (kind * 2 ^ 6) ≡ key * 2 ^ 8 + kind * 2 ^ 6 =
+    mul-two-pow-bit_or 8 key (kind * 2 ^ 6) (omega small_kind) in
+  let shape : key * 2 ^ 8 + kind * 2 ^ 6 ≡ (key * 4 + kind) * 2 ^ 6 = omega in
+  let whole : bit_or ((key * 4 + kind) * 2 ^ 6) number ≡ (key * 4 + kind) * 2 ^ 6 + number =
+    mul-two-pow-bit_or 6 (key * 4 + kind) number small_number in
+  let sum : (key * 4 + kind) * 2 ^ 6 + number ≡ key * 256 + kind * 64 + number = omega in
+  let is : bit_or (bit_or ((key * 2 ^ 8) % 2 ^ 64) ((kind * 2 ^ 6) % 2 ^ 64)) number ≡ key * 256 + kind * 64 + number =
+    ap (λ x. bit_or (bit_or x ((kind * 2 ^ 6) % 2 ^ 64)) number) whole_key
+      ∙ ap (λ x. bit_or (bit_or (key * 2 ^ 8) x) number) whole_kind
+      ∙ ap (λ x. bit_or x number) (upper ∙ shape) ∙ whole ∙ sum in
+  (omega (is, small_kind, small_number), omega (is, small_kind, small_number), omega (is, small_kind, small_number))
+
+-- What the code's `lower` reads from an entry of kind 1 or 3 is no more than the position's number.
+pub low_ok : (e key kind number value : ℕ) → kind ≡ bit_and (e / 2 ^ 6) 3 → number ≡ bit_and e 63 → e / 2 ^ 8 ≡ key
+    → (kind ≡ 1) ⊎ (kind ≡ 3) → Known e key value → number ≤ value
+low_ok e key kind number value kind_is number_is hit which known =
+  let two : bit_and (e / 2 ^ 6) 3 ≡ e / 64 % 4 = bit_and-two-pow-sub-one 2 (e / 2 ^ 6) in
+  let six : bit_and e 63 ≡ e % 64 = bit_and-two-pow-sub-one 6 e in
+  let says = known hit in
+  elim which [
+    | inl least ↦ omega (says.0 (omega (two, kind_is, least)), six, number_is)
+    | inr exact ↦ omega (says.2 (omega (two, kind_is, exact)), six, number_is)
+  ]
+
+-- And what `upper` reads from an entry of kind 2 or 3 is no less.
+pub high_ok : (e key kind number value : ℕ) → kind ≡ bit_and (e / 2 ^ 6) 3 → number ≡ bit_and e 63 → e / 2 ^ 8 ≡ key
+    → (kind ≡ 2) ⊎ (kind ≡ 3) → Known e key value → value ≤ number
+high_ok e key kind number value kind_is number_is hit which known =
+  let two : bit_and (e / 2 ^ 6) 3 ≡ e / 64 % 4 = bit_and-two-pow-sub-one 2 (e / 2 ^ 6) in
+  let six : bit_and e 63 ≡ e % 64 = bit_and-two-pow-sub-one 6 e in
+  let says = known hit in
+  elim which [
+    | inl most ↦ omega (says.1 (omega (two, kind_is, most)), six, number_is)
+    | inr exact ↦ omega (says.2 (omega (two, kind_is, exact)), six, number_is)
+  ]
+
+-- TABLES
+
+-- An entry of kind 0 says nothing, so it is true.
+pub entry_empty : EntryOk 0
+entry_empty cur mask board p small_cur small_mask shows hit =
+  ((λ kind. absurd (omega kind)), (λ kind. absurd (omega kind)), (λ kind. absurd (omega kind)))
+
+-- What the code reads from a slot of a sound table is a true entry.
+abbrev or_zero : Option ℕ → ℕ
+or_zero none = 0
+or_zero (some x) = x
+
+pub entry_read : (entries : List ℕ) (slot e : ℕ) → Table entries → slot < 67108864 → get_elem? entries slot ≡ some e → EntryOk e
+entry_read entries slot e table inside read =
+  let there : get_elem? entries slot ≡ some (get_or entries slot 0) = get_elem?-eq-get_or entries 0 (omega (table.0, inside)) in
+  let same : get_or entries slot 0 ≡ e = ap or_zero (sym there ∙ read) in
+  subst (λ x. EntryOk x) same (table.1 slot)
+
+-- So it says something true of any board that the two words show, if the key is theirs.
+pub said : (entries : List ℕ) (slot e key cur mask : ℕ) → Table entries → slot < 67108864 → get_elem? entries slot ≡ some e
+    → key ≡ cur + mask + 4432676798593 → cur < 2 ^ 49 → mask < 2 ^ 49
+    → (board : Board) (p : Player) → Shows cur mask board p → Known e key (status (outcome 6 board p))
+said entries slot e key cur mask table inside read key_is small_cur small_mask board p shows =
+  subst (λ k. Known e k (status (outcome 6 board p))) (sym key_is)
+    (entry_read entries slot e table inside read cur mask board p small_cur small_mask shows)
+
+-- A new table, all zeros, is sound.
+pub table_new : (entries : List ℕ) → entries ≡ replicate 67108864 0 → Table entries
+table_new entries is =
+  let zeros : List ℕ = replicate 67108864 0 in
+  let long : length zeros ≡ 67108864 = length-replicate 67108864 0 in
+  subst (λ (t : List ℕ). Table t) (sym is)
+    ( long
+    , (λ i.
+        let cases : (i < 67108864) ⊎ (67108864 ≤ i) = omega in
+        let zero_here : get_or zeros i 0 ≡ 0 = elim cases [
+          | inl inside ↦ get_or-replicate 0 0 67108864 inside
+          | inr outside ↦ get_or-eq_default zeros 0 (omega (long, outside))
+        ] in
+        subst (λ e. EntryOk e) (sym zero_here) entry_empty)
+    )
+
+-- A sound table with a true entry written to a slot is sound.
+pub table_set : (entries : List ℕ) (slot e : ℕ) → Table entries → EntryOk e → Table (set entries slot e)
+table_set entries slot e table entry =
+  ( length-set entries slot e ∙ table.0
+  , (λ i. elim (same_or_not slot i) [
+      | inl same ↦
+        let cases : (slot < length entries) ⊎ (length entries ≤ slot) = omega in
+        elim cases [
+          | inl inside ↦
+            subst (λ x. EntryOk x)
+              (sym (ap (λ k. get_or (set entries slot e) k 0) (sym same) ∙ get_or-set_same entries slot e 0 inside)) entry
+          | inr outside ↦
+            subst (λ (t : List ℕ). EntryOk (get_or t i 0)) (sym (set_of_length-le entries slot e outside)) (table.1 i)
+        ]
+      | inr differ ↦ subst (λ x. EntryOk x) (sym (get_or-set-ne entries slot i e 0 differ)) (table.1 i)
+    ])
+  )
+
+-- THE WINDOW AFTER A LOOK AT THE TABLE
+
+-- The table said that the position's number is from `lo` to `hi`, and the search then looked only
+-- inside the window cut down to that. Its answer is an answer for the window it was asked about.
+pub within_narrow : (value alpha beta lo hi best : ℕ) → lo ≤ value → value ≤ hi
+    → Within value (max alpha lo) (min beta hi) best → Within value alpha beta best
+within_narrow value alpha beta lo hi best least most within =
+  ( (λ low. within.0 (omega low))
+  , (λ high. within.1 (omega high))
+  , (λ above below.
+      let cases : (best ≤ max alpha lo) ⊎ (min beta hi ≤ best) ⊎ ((max alpha lo < best) × (best < min beta hi)) = omega in
+      elim cases [
+        | inl under ↦ omega (within.0 under, least, above, under)
+        | inr rest ↦ elim rest [
+            | inl over ↦ omega (within.1 over, most, below, over)
+            | inr between ↦ within.2 between.0 between.1
+          ]
+      ])
+  )
+
+-- What the search stores, and why it is true: at the top of its window the answer is a lower
+-- bound, at the bottom an upper bound, and in between it is the number.
+pub stored : (value a b best kind : ℕ) → a < b → Within value a b best
+    → ((b ≤ best) × (kind ≡ 1)) ⊎ ((best < b) × (best ≤ a) × (kind ≡ 2)) ⊎ ((best < b) × (a < best) × (kind ≡ 3))
+    → Bound kind best value
+stored value a b best kind wide within which =
+  elim which [
+    | inl top ↦ ((λ k. within.1 top.0), (λ k. absurd (omega (k, top.1))), (λ k. absurd (omega (k, top.1))))
+    | inr rest ↦ elim rest [
+        | inl bottom ↦
+          ((λ k. absurd (omega (k, bottom.2))), (λ k. within.0 bottom.1), (λ k. absurd (omega (k, bottom.2))))
+        | inr middle ↦
+          ((λ k. absurd (omega (k, middle.2))), (λ k. absurd (omega (k, middle.2))), (λ k. within.2 middle.1 middle.0))
+      ]
+  ]
+
+-- The entry that the search writes is true: of the position it searched, and so, as no other
+-- position has its key, of every position with its key.
+pub entry_stored : (cur mask e key a b best kind : ℕ) (board : Board) (p : Player) → cur < 2 ^ 49 → mask < 2 ^ 49
+    → Shows cur mask board p → key ≡ cur + mask + 4432676798593 → (e / 256 ≡ key) × (e / 64 % 4 ≡ kind) × (e % 64 ≡ best) → a < b
+    → ((d : Board) (q : Player) → Shows cur mask d q → Within (status (outcome 6 d q)) a b best)
+    → ((b ≤ best) × (kind ≡ 1)) ⊎ ((best < b) × (best ≤ a) × (kind ≡ 2)) ⊎ ((best < b) × (a < best) × (kind ≡ 3))
+    → EntryOk e
+entry_stored cur mask e key a b best kind board p small_cur small_mask shows key_is parts wide answers which =
+  λ cur2 mask2 d q small_cur2 small_mask2 shows2 hit.
+    let sums : cur + mask ≡ cur2 + mask2 = omega (hit, parts.0, key_is) in
+    let same = key_unique cur mask cur2 mask2 board d p q small_cur small_mask small_cur2 small_mask2 shows shows2 sums in
+    let shows_it : Shows cur mask d q =
+      subst (λ x. Shows x mask d q) (sym same.0) (subst (λ y. Shows cur2 y d q) (sym same.1) shows2) in
+    let value = status (outcome 6 d q) in
+    let bound : Bound kind best value = stored value a b best kind wide (answers d q shows_it) which in
+    subst (λ k. Bound k (e % 64) value) (sym parts.1) (subst (λ n. Bound kind n value) (sym parts.2) bound)
+
+-- THE END OF THE SEARCH OF A POSITION
+
+-- The loop over the columns has stopped, at the last column or because `best` reached the top of
+-- the window. Then `best` answers for the position, by the rules' `outcome`.
+pub search_done : (cells a b best c : ℕ) (board : Board) (p : Player) → length board ≡ 7 → cells ≡ empty_cells 6 board
+    → cells ≢ 0 → has_four 6 board (other p) ≡ false → a < b → c ≤ 7 → (7 ≤ c) ⊎ ((c < 7) × (b ≤ best))
+    → Within (status (best_drop 6 board (λ k. for_other (outcome_with (cells - 1) 6 (play board k p) (other p))) c)) a b best
+    → Within (status (outcome 6 board p)) a b best
+search_done cells a b best c board p wide_board cells_is some_empty nothing wide small_c stopped so_far =
+  let left = cells - 1 in
+  let after : ℕ → Outcome = λ k. for_other (outcome_with left 6 (play board k p) (other p)) in
+  let whole : suc left ≡ empty_cells 6 board = omega (cells_is, some_empty) in
+  let all_is : status (best_drop 6 board after (length board)) ≡ status (outcome 6 board p) =
+    sym (ap status (outcome_step left 6 board p nothing)) ∙ ap (λ n. status (outcome_with n 6 board p)) whole in
+  let for_all : Within (status (best_drop 6 board after (length board))) a b best = elim stopped [
+    | inl done ↦
+      let all : c ≡ length board = omega (wide_board, done, small_c) in
+      subst (λ n. Within (status (best_drop 6 board after n)) a b best) all so_far
+    | inr cut ↦
+      let more = length board - c in
+      let sum : more + c ≡ length board = omega (wide_board, cut.0) in
+      let grows : status (best_drop 6 board after c) ≤ status (best_drop 6 board after (length board)) =
+        subst (λ n. status (best_drop 6 board after c) ≤ status (best_drop 6 board after n)) sum
+          (best_drop_grows 6 board after c more) in
+      within_cut (status (best_drop 6 board after c)) (status (best_drop 6 board after (length board))) a b best
+        wide cut.1 grows so_far
+  ] in
+  subst (λ v. Within v a b best) all_is for_all

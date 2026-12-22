@@ -1,0 +1,159 @@
+-- Answers to the goals that the default tactic leaves: one in `holds`, one in `height`, three in
+-- `solve` and one in `main`. Each takes its facts about the rules and the bytes from `Facts.antt`.
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub mod Facts
+mod Guarantee
+
+from Prim.Native.Nat use suc, zero
+from Rattle.connect_four.specs use
+    Board, Outcome, best_drop, better, column, empty, empty_cells, for_other, has_four, legal, other, outcome_with, play,
+    status
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.small.crate.needs use
+    height-loop-r-preserved-goal, holds-returns-goal, main-returns-goal, solve-loop-c-preserved-goal,
+    solve-returns-clause-unnamed-2-goal, solve-returns-then-has_four-clause-unnamed-2-goal
+from Rattle.small.crate.proofs.Facts use
+    best_drop_next, better_first, better_second, code_test, disc_below, empty_cells_empty, empty_cells_play, lost,
+    none_above, other_is_player, other_player, outcome_step, shows_empty, shows_play, status_bound, status_for_other
+from Rattle.small.specs use IsPlayer, Shows, code, player_of
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, min, refl, true, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌-◌,
+    ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use get_elem?, get_elem?-eq-none, get_or, get_or-eq_default, replicate, set
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto)
+
+-- `holds`: on the board, the byte's test is the rule's. Off the board, there is no disc.
+pub holds-returns {𝓁} : holds-returns-goal {𝓁}
+holds-returns known board shows = elim known.if-c-lt4.branch [
+  | inl on ↦ elim on.if-r-lt4.branch [
+      | inl low ↦
+        grind only (on.value-is, low.value-is, low.element-cells.is,
+          shows.3 known.args.c known.args.r on.if-c-lt4.is low.if-r-lt4.is,
+          code_test (get_elem? (column board known.args.c) known.args.r) known.args.player known.requires)
+      | inr high ↦
+        let short : length (column board known.args.c) ≤ known.args.r = omega (shows.2 known.args.c on.if-c-lt4.is, high.if-r-lt4.is) in
+        grind only (on.value-is, high.value-is, get_elem?-eq-none (column board known.args.c) short)
+    ]
+  | inr off ↦
+    let past : length board ≤ known.args.c = omega (shows.1, off.if-c-lt4.is) in
+    grind only (off.value-is, get_or-eq_default board [] past)
+]
+
+-- `height`: a byte that isn't 0 is a disc of the pile, and a 0 byte is above it.
+pub height-loop-r-preserved {𝓁} : height-loop-r-preserved-goal {𝓁}
+height-loop-r-preserved known =
+  ( omega (known.loop-r-test.is, known.r.is)
+  , elim known.if-cells-ne0.branch [
+      | inl disc ↦ omega (known.loop-r.invariant.1, disc.discs.is, disc.discs-is, known.r.is)
+      | inr none ↦ omega (known.loop-r.invariant.1, none.discs-is, known.r.is)
+    ]
+  , (λ board shows.
+      let pile = column board known.args.c in
+      let byte : known.element-cells.value ≡ code (get_elem? pile known.loop-r.r) =
+        cc (known.element-cells.is, shows.3 known.args.c known.loop-r.r known.requires known.loop-r-test.is) in
+      let before = known.loop-r.invariant.2 board shows in
+      elim known.if-cells-ne0.branch [
+        | inl disc ↦
+          let below = disc_below pile known.loop-r.r (λ zero. disc.if-cells-ne0.is (byte ∙ zero)) in
+          omega (before, below, disc.discs.is, disc.discs-is, known.r.is)
+        | inr none ↦
+          let above = none_above pile known.loop-r.r (sym byte ∙ none.if-cells-ne0.is) in
+          omega (before, above, none.discs-is, known.r.is)
+      ])
+  )
+
+-- `solve`, with four in a row for the player who moved last: a loss.
+pub solve-returns-then-has_four-clause-unnamed-2 {𝓁} : solve-returns-then-has_four-clause-unnamed-2-goal {𝓁}
+solve-returns-then-has_four-clause-unnamed-2 known board shows cells_is =
+  let p = player_of known.args.player in
+  let who : player_of known.other.result ≡ other p = ap player_of known.other.is ∙ other_player known.args.player known.requires in
+  let four : has_four 4 board (other p) ≡ true =
+    sym (ap (λ q. has_four 4 board q) who) ∙ sym (known.has_four.ensures.value board shows) ∙ known.if-has_four.is in
+  sym (ap status (lost known.args.empty 4 board p four))
+
+-- `solve`, one more column: the drop is legal exactly if the column has room, and then the call's
+-- answer is the outcome after the drop.
+pub solve-loop-c-preserved {𝓁} : solve-loop-c-preserved-goal {𝓁}
+solve-loop-c-preserved known =
+  ( omega (known.loop-c-test.is, known.c.is)
+  , elim known.if-discs-lt4.branch [
+      | inl room ↦ elim room.if-mine-best.branch [
+          | inl up ↦ omega (room.best-is, up.best-is, room.mine.is)
+          | inr keep ↦ omega (room.best-is, keep.best-is, known.loop-c.invariant.1)
+        ]
+      | inr full ↦ omega (full.best-is, known.loop-c.invariant.1)
+    ]
+  , (λ board shows cells_is.
+      let cells = known.args.cells.now in
+      let player = known.args.player in
+      let c = known.loop-c.c in
+      let p = player_of player in
+      let pile = column board c in
+      let after : ℕ → Outcome = λ k. for_other (outcome_with (known.args.empty - 1) 4 (play board k p) (other p)) in
+      let rest = best_drop 4 board after c in
+      let before : known.loop-c.best ≡ status rest = known.loop-c.invariant.2 board shows cells_is in
+      let discs_is : known.height-discs.result ≡ length pile = known.height-discs.ensures.unnamed-2 board shows in
+      let next = best_drop_next 4 board after c in
+      let again : status (best_drop 4 board after (c + 1)) ≡ status (best_drop 4 board after known.c.result) =
+        ap (λ n. status (best_drop 4 board after n)) (sym known.c.is) in
+      elim known.if-discs-lt4.branch [
+        | inl room ↦
+          let room_is : length pile < 4 = omega (discs_is, room.if-discs-lt4.is) in
+          let legal_is : legal 4 board c ≡ true = grind only (shows.1, room_is, known.loop-c-test.is) in
+          let after_drop = play board c p in
+          let shows_drop : Shows (set cells (c * 4 + known.height-discs.result) player) after_drop =
+            subst (λ d. Shows (set cells (c * 4 + d) player) after_drop) (sym discs_is)
+              (shows_play cells board c player shows known.requires known.loop-c-test.is room_is) in
+          let cells_drop : known.args.empty - 1 ≡ empty_cells 4 after_drop =
+            omega (empty_cells_play 4 board c p (omega (shows.1, known.loop-c-test.is)) room_is, cells_is) in
+          let who : player_of known.other.result ≡ other p = ap player_of known.other.is ∙ other_player player known.requires in
+          let theirs : room.solve.result ≡ status (outcome_with (known.args.empty - 1) 4 after_drop (other p)) =
+            room.solve.ensures.unnamed-2 after_drop shows_drop cells_drop
+              ∙ ap (λ q. status (outcome_with (known.args.empty - 1) 4 after_drop q)) who in
+          let mine_is : room.mine.result ≡ status (after c) =
+            room.mine.is ∙ ap (λ n. 2 - n) theirs
+              ∙ sym (status_for_other (outcome_with (known.args.empty - 1) 4 after_drop (other p))) in
+          let step : status (best_drop 4 board after (c + 1)) ≡ status (better (after c) rest) =
+            ap status (next ∙ ap (λ (b : Bool). cond b (better (after c) rest) rest) legal_is) in
+          elim room.if-mine-best.branch [
+            | inl up ↦
+              room.best-is ∙ up.best-is ∙ mine_is
+                ∙ sym (better_first (after c) rest (omega (before, mine_is, up.if-mine-best.is))) ∙ sym step ∙ again
+            | inr keep ↦
+              room.best-is ∙ keep.best-is ∙ before
+                ∙ sym (better_second (after c) rest (omega (before, mine_is, keep.if-mine-best.is))) ∙ sym step ∙ again
+          ]
+        | inr full ↦
+          let legal_is : legal 4 board c ≡ false = grind only (shows.1, discs_is, full.if-discs-lt4.is, known.loop-c-test.is) in
+          let step : status (best_drop 4 board after (c + 1)) ≡ status rest =
+            ap status (next ∙ ap (λ (b : Bool). cond b (better (after c) rest) rest) legal_is) in
+          full.best-is ∙ before ∙ sym step ∙ again
+      ])
+  )
+
+-- `solve`, after the last column: with an empty cell and no four in a row, the rules' outcome is
+-- that of the best drop.
+pub solve-returns-clause-unnamed-2 {𝓁} : solve-returns-clause-unnamed-2-goal {𝓁}
+solve-returns-clause-unnamed-2 known board shows cells_is =
+  let p = player_of known.args.player in
+  let left = known.args.empty - 1 in
+  let after : ℕ → Outcome = λ k. for_other (outcome_with left 4 (play board k p) (other p)) in
+  let who : player_of known.other.result ≡ other p = ap player_of known.other.is ∙ other_player known.args.player known.requires in
+  let none : has_four 4 board (other p) ≡ false =
+    sym (ap (λ q. has_four 4 board q) who) ∙ sym (known.has_four.ensures.value board shows) ∙ known.if-has_four.is in
+  let whole : suc left ≡ known.args.empty = omega (known.if-empty-eq0.is) in
+  let all : known.loop-c.c ≡ length board = omega (shows.1, known.loop-c-test.is, known.loop-c.invariant.0) in
+  known.loop-c.invariant.2 board shows cells_is
+    ∙ ap (λ n. status (best_drop 4 board after n)) all
+    ∙ sym (ap status (outcome_step left 4 board p none))
+    ∙ ap (λ n. status (outcome_with n 4 board p)) whole
+
+-- `main`: sixteen zero bytes are the empty 4×4 board, and the first player is to move.
+pub main-returns {𝓁} : main-returns-goal {𝓁}
+main-returns known =
+  known.solve.ensures.unnamed-2 (empty 4) shows_empty (sym empty_cells_empty)
+    ∙ ap (λ n. status (outcome_with n 4 (empty 4) (player_of 1))) (sym empty_cells_empty)

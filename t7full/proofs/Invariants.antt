@@ -1,0 +1,41 @@
+-- What the loop of `solve` keeps true, and the numbers that show that it and `solve` end.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.t7full.crate.given use solve-given
+use Rattle.connect_four.specs as rules
+from Rattle.connect_four_bits7.specs use Shows
+from Rattle.connect_four_facts.specs use Within
+from Rattle.connect_four_search.specs use best_upto, centre
+from Rattle.connect_four_short7.specs use Marks, Scan
+from Rattle.connect_four_table7.specs use Table
+from RattleGenerated.Prelude use
+    Bool, List, length, min, ℕ, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from RattleOwnership.References use MutValue
+
+-- The window from `a` to `b` is the one left after the look at the table. So far, `best` answers,
+-- in that window, for the best outcome of a legal drop into one of the first `i` columns of the
+-- centre-first order. And every entry of the table is still true.
+-- The two loops before the search: what `short.Scan` says of the columns left of `k`, and what
+-- `short.Marks` says of the columns left of `j`.
+abbrev pub solve {𝓁} : solve-given {𝓁, _}
+solve = record {
+  loop-k = λ now. (now.k ≤ 7) × (now.nthreat ≤ 2) × Scan now.cur now.mask now.k now.nthreat now.only;
+  loop-k-measure = λ now. 7 - now.k;
+  loop-j = λ now. (now.j ≤ 7) × Marks now.cur now.mask now.nthreat now.only now.j now.skip now.any;
+  loop-j-measure = λ now. 7 - now.j;
+  loop-i = λ now. (now.i ≤ 7) × (now.best ≤ 2) × (now.a < now.b) × (now.b ≤ 2)
+    × Table now.table.old
+    × ((board : rules.Board) (player : rules.Player) → Shows now.cur now.mask board player
+      → Within
+          (best_upto 6 board
+            (λ c. rules.status (rules.for_other (rules.outcome_with (now.empty - 1) 6 (rules.play board c player) (rules.other player))))
+            centre now.i)
+          now.a now.b now.best);
+  loop-i-measure = λ now. 7 - now.i;
+}
+
+-- A call of `solve` is for a board with one empty cell fewer, so the calls are at most 42 deep.
+abbrev pub solve-size : MutValue (List ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+solve-size table cur mask empty alpha beta = empty

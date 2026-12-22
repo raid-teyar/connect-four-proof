@@ -1,0 +1,147 @@
+//! Plain minimax for Connect Four on the 4×4 board: no pruning and no table. `main`'s contract says
+//! that the exit status is the outcome of the game, as the rules in `//spec` define it.
+//!
+//! The board is sixteen bytes. The cell in column `c`, row `r` is byte `c * 4 + r`: 0 for no disc,
+//! 1 for a disc of the first player, 2 for one of the second. `specs.Shows` says so for the proofs.
+
+#![targets("x86_64-linux")]
+
+ghost { use Rattle.connect_four.specs as rules };
+
+/// Does the cell in column `c`, row `r` hold a disc of `player`?
+#[total]
+fn holds(cells: &[u8; 16], player: u8, c: usize, r: usize) -> bool
+    requires { specs.IsPlayer player }
+    ensures {
+        (board : rules.Board) → specs.Shows cells.now board
+        → result ≡ rules.holds board (specs.player_of player) c r
+    }
+{
+    if c < 4 {
+        if r < 4 { cells[c * 4 + r] == player } else { false }
+    } else {
+        false
+    }
+}
+
+/// Does `player` have four discs in one of the four lines named after the cell in column `c`, row `r`?
+#[total]
+fn four_at(cells: &[u8; 16], player: u8, c: usize, r: usize) -> bool
+    requires { specs.IsPlayer player }
+    requires small { (c < 4) × (r < 4) }
+    ensures {
+        (board : rules.Board) → specs.Shows cells.now board
+        → result ≡ rules.four_at board (specs.player_of player) c r
+    }
+{
+    let across = holds(cells, player, c, r) & holds(cells, player, c + 1, r)
+        & holds(cells, player, c + 2, r) & holds(cells, player, c + 3, r);
+    let up = holds(cells, player, c, r) & holds(cells, player, c, r + 1)
+        & holds(cells, player, c, r + 2) & holds(cells, player, c, r + 3);
+    let rising = holds(cells, player, c, r) & holds(cells, player, c + 1, r + 1)
+        & holds(cells, player, c + 2, r + 2) & holds(cells, player, c + 3, r + 3);
+    let falling = holds(cells, player, c + 3, r) & holds(cells, player, c + 2, r + 1)
+        & holds(cells, player, c + 1, r + 2) & holds(cells, player, c, r + 3);
+    across | up | rising | falling
+}
+
+/// Does `player` have four in a row in a line named after a cell of column `c`?
+#[total]
+fn four_in_column(cells: &[u8; 16], player: u8, c: usize) -> bool
+    requires { specs.IsPlayer player }
+    requires small { c < 4 }
+    ensures {
+        (board : rules.Board) → specs.Shows cells.now board
+        → result ≡ rules.some_below 4 (λ r. rules.four_at board (specs.player_of player) c r)
+    }
+{
+    let mut found = false;
+    let mut r = 0;
+    while r < 4 {
+        found = four_at(cells, player, c, r) | found;
+        r += 1;
+    }
+    found
+}
+
+/// Does `player` have four in a row anywhere?
+#[total]
+fn has_four(cells: &[u8; 16], player: u8) -> bool
+    requires { specs.IsPlayer player }
+    ensures {
+        (board : rules.Board) → specs.Shows cells.now board
+        → result ≡ rules.has_four 4 board (specs.player_of player)
+    }
+{
+    let mut found = false;
+    let mut c = 0;
+    while c < 4 {
+        found = four_in_column(cells, player, c) | found;
+        c += 1;
+    }
+    found
+}
+
+/// The number of discs in column `c`.
+#[total]
+fn height(cells: &[u8; 16], c: usize) -> usize
+    requires { c < 4 }
+    ensures bound { result ≤ 4 }
+    ensures {
+        (board : rules.Board) → specs.Shows cells.now board
+        → result ≡ length (rules.column board c)
+    }
+{
+    let mut discs = 0;
+    let mut r = 0;
+    while r < 4 {
+        if cells[c * 4 + r] != 0 {
+            discs += 1;
+        }
+        r += 1;
+    }
+    discs
+}
+
+/// The outcome for `player`, who is to move, as a status: 0 a loss, 1 a draw, 2 a win. `empty` is the
+/// number of empty cells, so the recursion is at most 16 calls deep.
+#[total]
+fn solve(cells: &[u8; 16], player: u8, empty: u8) -> u8
+    requires { specs.IsPlayer player }
+    ensures bound { result ≤ 2 }
+    ensures {
+        (board : rules.Board) → specs.Shows cells.now board → empty ≡ rules.empty_cells 4 board
+        → result ≡ rules.status (rules.outcome_with empty 4 board (specs.player_of player))
+    }
+{
+    let other = 3 - player;
+    if has_four(cells, other) {
+        return 0;
+    }
+    if empty == 0 {
+        return 1;
+    }
+    let mut best = 0;
+    let mut c = 0;
+    while c < 4 {
+        let discs = height(cells, c);
+        if discs < 4 {
+            let mut next = *cells;
+            next[c * 4 + discs] = player;
+            let mine = 2 - solve(&next, other, empty - 1);
+            if mine > best {
+                best = mine;
+            }
+        }
+        c += 1;
+    }
+    best
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ rules.status (rules.game_outcome 4 4) }
+{
+    let cells = [0u8; 16];
+    solve(&cells, 1, 16)
+}

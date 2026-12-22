@@ -1,0 +1,586 @@
+-- The facts behind the shortcuts of the 7×6 search. Before it searches a position, the program
+-- looks at the drops that complete four in a row, for the player to move and for the other, and
+-- from those it may answer at once or leave columns out. Each shortcut has its lemma here:
+--
+--   win_now       a drop that completes four wins
+--   two_threats   the other player has two such drops and the mover none: a loss
+--   bad_loses     a drop under the other player's winning cell loses, and so does a drop that
+--                 leaves the other player's one winning drop open
+--   none_left     every legal drop is one of those: a loss
+--   last_two      with one or two empty cells and a drop that is not one of those: a draw
+--
+-- None of this is trusted. The definitions are the proofs' vocabulary: no contract of a `main`
+-- names them. The rest are lemmas with their proofs.
+
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.connect_four.specs use
+    Board, Column, Outcome, Player, best_drop, column, empty_cells, first, for_other, has_four, holds, is_disc_of, legal,
+    other, outcome, outcome_with, play, second, status
+from Rattle.connect_four_bits7.specs use
+    Filled, Fits, Shows, Stones, cell_of, drop_is, filled_at, four_in, four_in_is, own_in_pile, shows_drop, stone,
+    stones_other
+from Rattle.connect_four_facts.specs use
+    column_kept, drawn, either, empty_cells_play, lost, outcome_step, status_bound, status_for_other
+from Rattle.connect_four_search.specs use attained, bounded
+from Rattle.connect_four_table7.specs use drop_room
+from Rattle.core.specs.Lemmas.Unsafe.Elements use same_or_not
+from native.Bits use
+    bit_and-one, eq_of_test_bit-eq, test_bit, test_bit-bit_or, test_bit-bit_xor, test_bit-two-pow, test_bit-zero,
+    test_bit_def, two-pow-pos, zero-test_bit
+from native.Bool use eqb, ltb, ltb-eq-true_iff
+from native.List use get_elem?, get_or, length, length-set, set
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- SMALL THINGS
+
+pub clash : true ≢ false
+clash same = omega (ap (λ (t : Bool). cond t (suc zero) zero) same)
+
+pub other_other : (q : Player) → other (other q) ≡ q
+other_other first = refl
+other_other second = refl
+
+-- A legal drop is into a column with room.
+pub room_of : (board : Board) (c : ℕ) → legal 6 board c ≡ true → length (column board c) < 6
+room_of board c is_legal =
+  elim (either (ltb (length (column board c)) 6)) [
+    | inl fewer ↦ (ltb-eq-true_iff (length (column board c)) 6).0 fewer
+    | inr full ↦ absurd (clash (sym is_legal ∙ grind only (full)))
+  ]
+
+-- A board with an empty cell has a column with room.
+pub some_legal : (h : ℕ) (board : Board) → empty_cells h board ≢ 0
+    → (j : ℕ) × (j < length board) × (length (column board j) < h)
+some_legal h [] some = absurd (some refl)
+some_legal h (pile ∷ rest) some =
+  let cases : (length pile < h) ⊎ (h ≤ length pile) = omega in
+  elim cases [
+    | inl room ↦ (zero, omega, room)
+    | inr full ↦
+      let more : empty_cells h rest ≢ 0 = λ gone. some (omega (gone, full)) in
+      let found = some_legal h rest more in
+      (suc found.0, omega found.1, found.2)
+  ]
+
+-- THE VOCABULARY
+
+-- On the words: would a disc dropped into column `c` complete four in a row for the player with
+-- the discs `who`? This is what the code's `wins` computes.
+abbrev pub threat : ℕ → ℕ → ℕ → Bool
+threat who mask c = not (eqb (cell_of mask c) 0) && four_in (bit_or who (cell_of mask c))
+
+-- On a board: the same, by the rules.
+abbrev pub wins : Board → ℕ → Player → Bool
+wins board c q = legal 6 board c && has_four 6 (play board c q) q
+
+-- On the words: is column `c` marked in the set of columns `skip`?
+abbrev pub marked : ℕ → ℕ → Bool
+marked skip c = test_bit skip c
+
+-- The set with column `c` marked too. This is what the code's `mark` computes.
+abbrev pub marking : ℕ → ℕ → ℕ
+marking skip c = bit_or skip (2 ^ c)
+
+-- The code's test of a mark, `(skip >> c) & 1 != 0`.
+pub mark_is : (skip c : ℕ) → not (eqb (bit_and (skip / 2 ^ c) 1) 0) ≡ marked skip c
+mark_is skip c =
+  let y = skip / 2 ^ c in
+  elim (either (test_bit y 0)) [
+    | inl set ↦
+      ap (λ m. not (eqb m 0)) (bit_and-one y ∙ ap (λ (t : Bool). cond t 1 0) set) ∙ sym set ∙ test_bit-zero y
+        ∙ sym (test_bit_def skip c)
+    | inr clear ↦
+      ap (λ m. not (eqb m 0)) (bit_and-one y ∙ ap (λ (t : Bool). cond t 1 0) clear) ∙ sym clear ∙ test_bit-zero y
+        ∙ sym (test_bit_def skip c)
+  ]
+
+-- THE WORDS AFTER A DROP, FOR THE PLAYER WHO DROPPED
+
+-- The same position, seen by the other player.
+pub turned : (cur mask : ℕ) (board : Board) (q : Player) → Shows cur mask board q
+    → Shows (bit_xor cur mask) mask board (other q)
+turned cur mask board q shows = (shows.0, stones_other cur mask board q shows.1 shows.2, shows.2)
+
+-- After a drop, the mover's discs are the old ones and the new one.
+pub stones_mine : (cur mask : ℕ) (board : Board) (q : Player) (c : ℕ) → Shows cur mask board q → c < 7
+    → length (column board c) < 6
+    → Stones (bit_or cur (2 ^ (c * 7 + length (column board c)))) (play board c q) q
+stones_mine cur mask board q c shows inside room =
+  let h = length (column board c) in
+  let j = c * 7 + h in
+  let bit = 2 ^ j in
+  let next = shows_drop cur mask board q c shows inside room in
+  let back : Stones (bit_xor (bit_xor cur mask) (bit_or mask bit)) (play board c q) (other (other q)) =
+    stones_other (bit_xor cur mask) (bit_or mask bit) (play board c q) (other q) next.1 next.2 in
+  let mask_j : test_bit mask j ≡ ltb h h = filled_at mask board shows.2 j c h refl omega in
+  let cur_j : test_bit cur j ≡ holds board q c h = stone cur board q shows.1 j c h refl omega in
+  let none_j : holds board q c h ≡ false = own_in_pile (column board c) q h ∙ grind in
+  let word : bit_xor (bit_xor cur mask) (bit_or mask bit) ≡ bit_or cur bit =
+    eq_of_test_bit-eq (bit_xor (bit_xor cur mask) (bit_or mask bit)) (bit_or cur bit) (λ i.
+      let outer = test_bit-bit_xor (bit_xor cur mask) (bit_or mask bit) i in
+      let inner = test_bit-bit_xor cur mask i in
+      let joined = test_bit-bit_or mask bit i in
+      let mine = test_bit-bit_or cur bit i in
+      let one = test_bit-two-pow j i in
+      elim (same_or_not i j) [
+        | inl same ↦
+          let mask_i : test_bit mask i ≡ false = ap (λ x. test_bit mask x) same ∙ mask_j ∙ grind in
+          let cur_i : test_bit cur i ≡ false = ap (λ x. test_bit cur x) same ∙ cur_j ∙ none_j in
+          grind only (outer, inner, joined, mine, one, same, mask_i, cur_i)
+        | inr differ ↦ grind only (outer, inner, joined, mine, one, differ)
+      ]) in
+  subst (λ w. Stones w (play board c q) q) word
+    (subst (λ (r : Player). Stones (bit_xor (bit_xor cur mask) (bit_or mask bit)) (play board c q) r) (other_other q) back)
+
+-- A column with room, on the words and on the board.
+pub has_room : (cur mask : ℕ) (board : Board) (q : Player) (c : ℕ) → Shows cur mask board q → c < 7
+    → legal 6 board c ≡ true → cell_of mask c ≢ 0
+has_room cur mask board q c shows inside is_legal gone =
+  let h = length (column board c) in
+  let room = room_of board c is_legal in
+  let cell : cell_of mask c ≡ 2 ^ (c * 7 + h) =
+    drop_is mask board shows.0 shows.2 c
+      ∙ ap (λ (b : Bool). cond b (2 ^ (c * 7 + h)) 0) ((ltb-eq-true_iff h 6).1 room) in
+  omega (two-pow-pos (c * 7 + h), sym gone ∙ cell)
+
+-- What a drop into a column with room leaves: the column had room, and the words of the next
+-- position, with the cell as the code computes it.
+pub dropped : (cur mask : ℕ) (board : Board) (q : Player) (c : ℕ) → Shows cur mask board q → c < 7
+    → cell_of mask c ≢ 0
+    → (length (column board c) < 6) × (cell_of mask c ≡ 2 ^ (c * 7 + length (column board c)))
+      × Shows (bit_xor cur mask) (bit_or mask (cell_of mask c)) (play board c q) (other q)
+dropped cur mask board q c shows inside there =
+  let h = length (column board c) in
+  let landing = drop_room (cell_of mask c) c h (drop_is mask board shows.0 shows.2 c) there in
+  ( landing.0
+  , landing.1
+  , subst (λ m. Shows (bit_xor cur mask) (bit_or mask m) (play board c q) (other q)) (sym landing.1)
+      (shows_drop cur mask board q c shows inside landing.0)
+  )
+
+-- `threat` on the mover's words is `wins` on the board.
+pub wins_is : (cur mask : ℕ) (board : Board) (q : Player) (c : ℕ) → Shows cur mask board q → c < 7
+    → threat cur mask c ≡ wins board c q
+wins_is cur mask board q c shows inside =
+  let h = length (column board c) in
+  let cell_is = drop_is mask board shows.0 shows.2 c in
+  elim (either (ltb h 6)) [
+    | inl fewer ↦
+      let room : h < 6 = (ltb-eq-true_iff h 6).0 fewer in
+      let cell : cell_of mask c ≡ 2 ^ (c * 7 + h) = cell_is ∙ ap (λ (b : Bool). cond b (2 ^ (c * 7 + h)) 0) fewer in
+      let next = shows_drop cur mask board q c shows inside room in
+      let four : four_in (bit_or cur (2 ^ (c * 7 + h))) ≡ has_four 6 (play board c q) q =
+        four_in_is (bit_or cur (2 ^ (c * 7 + h))) (play board c q) q next.0 (stones_mine cur mask board q c shows inside room) in
+      let legal_is : legal 6 board c ≡ true = grind only (shows.0.0, room, inside) in
+      let there : eqb (2 ^ (c * 7 + h)) 0 ≡ false = grind only (two-pow-pos (c * 7 + h)) in
+      ap (λ m. not (eqb m 0) && four_in (bit_or cur m)) cell
+        ∙ ap (λ (t : Bool). not t && four_in (bit_or cur (2 ^ (c * 7 + h)))) there
+        ∙ four
+        ∙ sym (ap (λ (t : Bool). t && has_four 6 (play board c q) q) legal_is)
+    | inr full ↦
+      let cases : (h < 6) ⊎ (6 ≤ h) = omega in
+      let full_is : 6 ≤ h = elim cases [
+        | inl room ↦ absurd (clash (sym ((ltb-eq-true_iff h 6).1 room) ∙ full))
+        | inr is_full ↦ is_full
+      ] in
+      let cell : cell_of mask c ≡ 0 = cell_is ∙ ap (λ (b : Bool). cond b (2 ^ (c * 7 + h)) 0) full in
+      let legal_is : legal 6 board c ≡ false = grind only (shows.0.0, full_is, inside) in
+      ap (λ m. not (eqb m 0) && four_in (bit_or cur m)) cell
+        ∙ sym (ap (λ (t : Bool). t && has_four 6 (play board c q) q) legal_is)
+  ]
+
+-- And on the other player's words, it is the other player's `wins`.
+pub threat_is : (cur mask : ℕ) (board : Board) (q : Player) (c : ℕ) → Shows cur mask board q → c < 7
+    → threat (bit_xor cur mask) mask c ≡ wins board c (other q)
+threat_is cur mask board q c shows inside = wins_is (bit_xor cur mask) mask board (other q) c (turned cur mask board q shows) inside
+
+-- After the mover's drop into column `c`: the other player's `wins` on the new board.
+pub reply_is : (cur mask : ℕ) (board : Board) (q : Player) (c k : ℕ) → Shows cur mask board q → c < 7
+    → cell_of mask c ≢ 0 → k < 7
+    → threat (bit_xor cur mask) (bit_or mask (cell_of mask c)) k ≡ wins (play board c q) k (other q)
+reply_is cur mask board q c k shows inside there inside_k =
+  wins_is (bit_xor cur mask) (bit_or mask (cell_of mask c)) (play board c q) (other q) k
+    (dropped cur mask board q c shows inside there).2 inside_k
+
+-- A drop into one column leaves the landing cell of another as it was.
+pub cell_kept : (cur mask : ℕ) (board : Board) (q : Player) (c k : ℕ) → Shows cur mask board q → c < 7 → k ≢ c
+    → cell_of mask c ≢ 0 → cell_of (bit_or mask (cell_of mask c)) k ≡ cell_of mask k
+cell_kept cur mask board q c k shows inside differ there =
+  let after = dropped cur mask board q c shows inside there in
+  let kept : column (play board c q) k ≡ column board k = column_kept board c k q (λ same. differ (sym same)) in
+  drop_is (bit_or mask (cell_of mask c)) (play board c q) after.2.0 after.2.2 k
+    ∙ ap (λ (pile : Column). cond (ltb (length pile) 6) (2 ^ (k * 7 + length pile)) 0) kept
+    ∙ sym (drop_is mask board shows.0 shows.2 k)
+
+-- So the other player's threat there is as it was.
+pub threat_kept : (cur mask : ℕ) (board : Board) (q : Player) (c k : ℕ) → Shows cur mask board q → c < 7 → k ≢ c
+    → cell_of mask c ≢ 0
+    → threat (bit_xor cur mask) (bit_or mask (cell_of mask c)) k ≡ threat (bit_xor cur mask) mask k
+threat_kept cur mask board q c k shows inside differ there =
+  ap (λ m. not (eqb m 0) && four_in (bit_or (bit_xor cur mask) m)) (cell_kept cur mask board q c k shows inside differ there)
+
+-- THE RULES: A DROP THAT WINS, AND A DROP THAT LOSES TO THE REPLY
+
+-- The outcome of a position with an empty cell and no four for the player who moved last.
+pub outcome_is : (board : Board) (q : Player) (cells : ℕ) → cells ≡ empty_cells 6 board → cells ≢ 0
+    → has_four 6 board (other q) ≡ false
+    → status (outcome 6 board q)
+      ≡ status (best_drop 6 board (λ k. for_other (outcome_with (cells - 1) 6 (play board k q) (other q))) (length board))
+outcome_is board q cells cells_is some_empty nothing =
+  let whole : suc (cells - 1) ≡ empty_cells 6 board = omega (cells_is, some_empty) in
+  sym (ap (λ m. status (outcome_with m 6 board q)) whole) ∙ ap status (outcome_step (cells - 1) 6 board q nothing)
+
+-- Shortcut 1. A drop that completes four in a row wins.
+pub win_now : (board : Board) (q : Player) (c : ℕ) → has_four 6 board (other q) ≡ false → c < length board
+    → wins board c q ≡ true → status (outcome 6 board q) ≡ 2
+win_now board q c nothing inside won =
+  let is_legal : legal 6 board c ≡ true = grind only (won) in
+  let four : has_four 6 (play board c q) q ≡ true = grind only (won) in
+  let room = room_of board c is_legal in
+  let cells = empty_cells 6 board in
+  let fewer = empty_cells_play 6 board c q inside room in
+  let after : ℕ → Outcome = λ k. for_other (outcome_with (cells - 1) 6 (play board k q) (other q)) in
+  let theirs : has_four 6 (play board c q) (other (other q)) ≡ true =
+    subst (λ (r : Player). has_four 6 (play board c q) r ≡ true) (sym (other_other q)) four in
+  let this : status (after c) ≡ 2 =
+    ap (λ (o : Outcome). status (for_other o)) (lost (cells - 1) 6 (play board c q) (other q) theirs) in
+  let top = attained 6 board after (length board) c inside is_legal in
+  omega (outcome_is board q cells refl (omega fewer) nothing, this, top, status_bound (best_drop 6 board after (length board)))
+
+-- A drop that does not complete four, after which the other player has a drop that does, loses.
+pub reply_loses : (board : Board) (q : Player) (c k n : ℕ) → c < length board
+    → has_four 6 (play board c q) q ≡ false → k < length board → wins (play board c q) k (other q) ≡ true
+    → n ≡ empty_cells 6 (play board c q)
+    → status (for_other (outcome_with n 6 (play board c q) (other q))) ≡ 0
+reply_loses board q c k n inside no_four inside_k reply n_is =
+  let next = play board c q in
+  let wide : length next ≡ length board = length-set board c (column board c ++ [ q ]) in
+  let nothing : has_four 6 next (other (other q)) ≡ false =
+    subst (λ (r : Player). has_four 6 next r ≡ false) (sym (other_other q)) no_four in
+  let theirs : status (outcome 6 next (other q)) ≡ 2 = win_now next (other q) k nothing (omega (wide, inside_k)) reply in
+  let here : status (outcome_with n 6 next (other q)) ≡ 2 =
+    subst (λ m. status (outcome_with m 6 next (other q)) ≡ 2) (sym n_is) theirs in
+  omega (status_for_other (outcome_with n 6 next (other q)), here)
+
+-- The same on the words: the mover's drop into `c` does not complete four, and after it the other
+-- player's drop into `k` does.
+pub drop_loses : (cur mask : ℕ) (board : Board) (q : Player) (c k cells : ℕ) → Shows cur mask board q
+    → cells ≡ empty_cells 6 board → c < 7 → cell_of mask c ≢ 0 → threat cur mask c ≡ false → k < 7
+    → threat (bit_xor cur mask) (bit_or mask (cell_of mask c)) k ≡ true
+    → status (for_other (outcome_with (cells - 1) 6 (play board c q) (other q))) ≡ 0
+drop_loses cur mask board q c k cells shows cells_is inside there no_win inside_k reply =
+  let after = dropped cur mask board q c shows inside there in
+  let on_board : c < length board = omega (shows.0.0, inside) in
+  let is_legal : legal 6 board c ≡ true = grind only (shows.0.0, after.0, inside) in
+  let not_won : wins board c q ≡ false = sym (wins_is cur mask board q c shows inside) ∙ no_win in
+  let no_four : has_four 6 (play board c q) q ≡ false = grind only (not_won, is_legal) in
+  let theirs : wins (play board c q) k (other q) ≡ true =
+    sym (reply_is cur mask board q c k shows inside there inside_k) ∙ reply in
+  reply_loses board q c k (cells - 1) on_board no_four (omega (shows.0.0, inside_k)) theirs
+    (omega (empty_cells_play 6 board c q on_board after.0, cells_is))
+
+-- THE FIRST LOOK: WHO HAS A WINNING DROP
+
+-- What the first loop knows after the columns left of `k`. The mover has no winning drop among
+-- them. `n` counts the other player's, up to two, and `only` is the last of them.
+abbrev pub Scan : ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Scan cur mask k n only =
+  ((x : ℕ) → x < k → threat cur mask x ≡ false)
+  × (n ≡ 0 → (x : ℕ) → x < k → threat (bit_xor cur mask) mask x ≡ false)
+  × (1 ≤ n → (only < k) × (threat (bit_xor cur mask) mask only ≡ true))
+  × (n ≡ 1 → (x : ℕ) → x < k → x ≢ only → threat (bit_xor cur mask) mask x ≡ false)
+  × (2 ≤ n → (x : ℕ) × (x < k) × (x ≢ only) × (threat (bit_xor cur mask) mask x ≡ true))
+
+pub scan_start : (cur mask only : ℕ) → Scan cur mask 0 0 only
+scan_start cur mask only =
+  ( (λ x below. absurd (omega below))
+  , (λ none x below. absurd (omega below))
+  , (λ one. absurd (omega one))
+  , (λ one x below differ. absurd (omega below))
+  , (λ two. absurd (omega two))
+  )
+
+-- A column where neither player has a winning drop.
+pub scan_clear : (cur mask k n only : ℕ) → Scan cur mask k n only → threat cur mask k ≡ false
+    → threat (bit_xor cur mask) mask k ≡ false → Scan cur mask (k + 1) n only
+scan_clear cur mask k n only scan mine theirs =
+  ( (λ x below.
+      let cases : (x ≡ k) ⊎ (x < k) = omega below in
+      elim cases [
+        | inl last ↦ ap (λ y. threat cur mask y) last ∙ mine
+        | inr before ↦ scan.0 x before
+      ])
+  , (λ none x below.
+      let cases : (x ≡ k) ⊎ (x < k) = omega below in
+      elim cases [
+        | inl last ↦ ap (λ y. threat (bit_xor cur mask) mask y) last ∙ theirs
+        | inr before ↦ scan.1 none x before
+      ])
+  , (λ one. let old = scan.2 one in (omega old.0, old.1))
+  , (λ one x below differ.
+      let cases : (x ≡ k) ⊎ (x < k) = omega below in
+      elim cases [
+        | inl last ↦ ap (λ y. threat (bit_xor cur mask) mask y) last ∙ theirs
+        | inr before ↦ scan.3 one x before differ
+      ])
+  , (λ two. let old = scan.4 two in (old.0, omega old.1, old.2, old.3))
+  )
+
+-- A column where the other player has a winning drop and the mover has none. The count goes from
+-- 0 to 1 or from 1 or 2 to 2.
+pub scan_found : (cur mask k n only m : ℕ) → Scan cur mask k n only → threat cur mask k ≡ false
+    → threat (bit_xor cur mask) mask k ≡ true → ((n ≡ 0) × (m ≡ 1)) ⊎ ((1 ≤ n) × (m ≡ 2)) → Scan cur mask (k + 1) m k
+scan_found cur mask k n only m scan mine theirs counted =
+  ( (λ x below.
+      let cases : (x ≡ k) ⊎ (x < k) = omega below in
+      elim cases [
+        | inl last ↦ ap (λ y. threat cur mask y) last ∙ mine
+        | inr before ↦ scan.0 x before
+      ])
+  , (λ none. elim counted [
+      | inl first_one ↦ absurd (omega (none, first_one.1))
+      | inr more ↦ absurd (omega (none, more.1))
+    ])
+  , (λ one. (omega, theirs))
+  , (λ one x below differ. elim counted [
+      | inl first_one ↦ scan.1 first_one.0 x (omega (below, differ))
+      | inr more ↦ absurd (omega (one, more.1))
+    ])
+  , (λ two. elim counted [
+      | inl first_one ↦ absurd (omega (two, first_one.1))
+      | inr more ↦
+        let old = scan.2 more.0 in
+        (only, omega old.0, (λ same. omega (same, old.0)), old.1)
+    ])
+  )
+
+-- Shortcut 2. The mover has no winning drop and the other player has two: whichever column the
+-- mover drops into, one of the two stays open. A loss.
+pub two_threats : (cur mask n only cells : ℕ) (board : Board) (q : Player) → Shows cur mask board q
+    → cells ≡ empty_cells 6 board → cells ≢ 0 → has_four 6 board (other q) ≡ false → Scan cur mask 7 n only → 2 ≤ n
+    → status (outcome 6 board q) ≡ 0
+two_threats cur mask n only cells board q shows cells_is some_empty nothing scan two =
+  let after : ℕ → Outcome = λ k. for_other (outcome_with (cells - 1) 6 (play board k q) (other q)) in
+  let first_threat = scan.2 (omega two) in
+  let second_threat = scan.4 two in
+  let all : status (best_drop 6 board after (length board)) ≤ 0 =
+    bounded 6 board after (length board) 0 (λ c below is_legal.
+      let inside : c < 7 = omega (shows.0.0, below) in
+      let there = has_room cur mask board q c shows inside is_legal in
+      let loses : status (after c) ≡ 0 = elim (same_or_not only c) [
+        | inl same ↦
+          let k = second_threat.0 in
+          let differ : k ≢ c = λ is_c. second_threat.2 (is_c ∙ sym same) in
+          drop_loses cur mask board q c k cells shows cells_is inside there (scan.0 c inside) (omega second_threat.1)
+            (threat_kept cur mask board q c k shows inside differ there ∙ second_threat.3)
+        | inr differ ↦
+          drop_loses cur mask board q c only cells shows cells_is inside there (scan.0 c inside) (omega first_threat.0)
+            (threat_kept cur mask board q c only shows inside differ there ∙ first_threat.1)
+      ] in
+      omega loses) in
+  omega (outcome_is board q cells cells_is some_empty nothing, all)
+
+-- THE SECOND LOOK: WHICH DROPS LOSE AT ONCE
+
+-- Why a drop into column `x` loses: the other player wins on top of it, or the other player has
+-- one winning drop and this is not the column that blocks it.
+abbrev pub Bad : ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Bad cur mask n only x =
+  (threat (bit_xor cur mask) (bit_or mask (cell_of mask x)) x ≡ true) ⊎ ((n ≡ 1) × (x ≢ only))
+
+-- A drop that is neither.
+abbrev pub Good : ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Good cur mask n only x =
+  (threat (bit_xor cur mask) (bit_or mask (cell_of mask x)) x ≡ false) × (n ≡ 1 → x ≡ only)
+
+-- What the second loop knows after the columns left of `j`. A marked column has room and a drop
+-- into it loses. If `any` is false, every column with room is marked. If it is true, some column
+-- with room has a drop that does not lose at once.
+abbrev pub Marks : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Bool → Type 0
+Marks cur mask n only j skip any =
+  ((x : ℕ) → marked skip x ≡ true → (x < j) × (cell_of mask x ≢ 0) × Bad cur mask n only x)
+  × (any ≡ false → (x : ℕ) → x < j → cell_of mask x ≢ 0 → marked skip x ≡ true)
+  × (any ≡ true → (x : ℕ) × (x < j) × (cell_of mask x ≢ 0) × Good cur mask n only x)
+
+pub marks_start : (cur mask n only : ℕ) → Marks cur mask n only 0 0 false
+marks_start cur mask n only =
+  ( (λ x set. absurd (clash (sym set ∙ zero-test_bit x)))
+  , (λ none x below there. absurd (omega below))
+  , (λ some. absurd (clash (sym some)))
+  )
+
+-- A full column.
+pub marks_full : (cur mask n only j skip : ℕ) (any : Bool) → Marks cur mask n only j skip any → cell_of mask j ≡ 0
+    → Marks cur mask n only (j + 1) skip any
+marks_full cur mask n only j skip any marks gone =
+  ( (λ x set. let old = marks.0 x set in (omega old.0, old.1, old.2))
+  , (λ none x below there.
+      let cases : (x ≡ j) ⊎ (x < j) = omega below in
+      elim cases [
+        | inl last ↦ absurd (there (ap (λ y. cell_of mask y) last ∙ gone))
+        | inr before ↦ marks.1 none x before there
+      ])
+  , (λ some. let old = marks.2 some in (old.0, omega old.1, old.2, old.3))
+  )
+
+-- A column with room where the drop loses: it gets its mark, `skip | 1 << j`.
+pub marks_skip : (cur mask n only j skip : ℕ) (any : Bool) → Marks cur mask n only j skip any → cell_of mask j ≢ 0
+    → Bad cur mask n only j → Marks cur mask n only (j + 1) (marking skip j) any
+marks_skip cur mask n only j skip any marks there bad =
+  ( (λ x set. elim (same_or_not x j) [
+      | inl same ↦
+        ( omega same
+        , subst (λ y. cell_of mask y ≢ 0) (sym same) there
+        , subst (λ y. Bad cur mask n only y) (sym same) bad
+        )
+      | inr differ ↦
+        let was : test_bit skip x ≡ true = grind only (set, test_bit-bit_or skip (2 ^ j) x, test_bit-two-pow j x, differ) in
+        let old = marks.0 x was in
+        (omega old.0, old.1, old.2)
+    ])
+  , (λ none x below there_x. elim (same_or_not x j) [
+      | inl same ↦ grind only (test_bit-bit_or skip (2 ^ j) x, test_bit-two-pow j x, same)
+      | inr differ ↦
+        grind only (test_bit-bit_or skip (2 ^ j) x, marks.1 none x (omega (below, differ)) there_x)
+    ])
+  , (λ some. let old = marks.2 some in (old.0, omega old.1, old.2, old.3))
+  )
+
+-- A column with room where the drop does not lose at once.
+pub marks_keep : (cur mask n only j skip : ℕ) (any : Bool) → Marks cur mask n only j skip any → cell_of mask j ≢ 0
+    → Good cur mask n only j → Marks cur mask n only (j + 1) skip true
+marks_keep cur mask n only j skip any marks there good =
+  ( (λ x set. let old = marks.0 x set in (omega old.0, old.1, old.2))
+  , (λ none. absurd (clash none))
+  , (λ some. (j, omega, there, good))
+  )
+
+-- The same facts about a set and a flag that are equal to those.
+pub marks_as : (cur mask n only j skip set : ℕ) (any flag : Bool) → Marks cur mask n only j skip any → set ≡ skip
+    → flag ≡ any → Marks cur mask n only j set flag
+marks_as cur mask n only j skip set any flag marks same_set same_flag =
+  subst (λ s. Marks cur mask n only j s flag) (sym same_set)
+    (subst (λ (t : Bool). Marks cur mask n only j skip t) (sym same_flag) marks)
+
+-- Shortcuts 3 and 4. A drop into a marked column loses.
+pub bad_loses : (cur mask n only x cells : ℕ) (board : Board) (q : Player) → Shows cur mask board q
+    → cells ≡ empty_cells 6 board → Scan cur mask 7 n only → x < 7 → cell_of mask x ≢ 0 → Bad cur mask n only x
+    → status (for_other (outcome_with (cells - 1) 6 (play board x q) (other q))) ≡ 0
+bad_loses cur mask n only x cells board q shows cells_is scan inside there bad =
+  elim bad [
+    | inl on_top ↦ drop_loses cur mask board q x x cells shows cells_is inside there (scan.0 x inside) inside on_top
+    | inr forced ↦
+      let open_one = scan.2 (omega forced.0) in
+      let differ : only ≢ x = λ same. forced.1 (sym same) in
+      drop_loses cur mask board q x only cells shows cells_is inside there (scan.0 x inside) open_one.0
+        (threat_kept cur mask board q x only shows inside differ there ∙ open_one.1)
+  ]
+
+-- Shortcut 5. Every column with room is marked: a loss.
+pub none_left : (cur mask n only skip cells : ℕ) (board : Board) (q : Player) → Shows cur mask board q
+    → cells ≡ empty_cells 6 board → cells ≢ 0 → has_four 6 board (other q) ≡ false → Scan cur mask 7 n only
+    → Marks cur mask n only 7 skip false → status (outcome 6 board q) ≡ 0
+none_left cur mask n only skip cells board q shows cells_is some_empty nothing scan marks =
+  let after : ℕ → Outcome = λ k. for_other (outcome_with (cells - 1) 6 (play board k q) (other q)) in
+  let all : status (best_drop 6 board after (length board)) ≤ 0 =
+    bounded 6 board after (length board) 0 (λ c below is_legal.
+      let inside : c < 7 = omega (shows.0.0, below) in
+      let there = has_room cur mask board q c shows inside is_legal in
+      let old = marks.0 c (marks.1 refl c inside there) in
+      omega (bad_loses cur mask n only c cells board q shows cells_is scan inside there old.2)) in
+  omega (outcome_is board q cells cells_is some_empty nothing, all)
+
+-- THE LAST TWO CELLS
+
+-- With no empty cell, nobody wins from here.
+pub end_low : (board : Board) (q : Player) → status (outcome_with 0 6 board q) ≤ 1
+end_low board q =
+  elim (either (has_four 6 board (other q))) [
+    | inl four ↦ omega (ap status (lost 0 6 board q four))
+    | inr none ↦ omega (ap status (drawn 6 board q none))
+  ]
+
+-- With at most one empty cell and no four for the player who moved last, the mover does not lose.
+pub not_lost_soon : (m : ℕ) (board : Board) (q : Player) → m ≤ 1 → m ≡ empty_cells 6 board
+    → has_four 6 board (other q) ≡ false → 1 ≤ status (outcome_with m 6 board q)
+not_lost_soon zero board q small m_is nothing = omega (ap status (drawn 6 board q nothing))
+not_lost_soon (suc zero) board q small m_is nothing =
+  let after : ℕ → Outcome = λ j. for_other (outcome_with 0 6 (play board j q) (other q)) in
+  let found = some_legal 6 board (λ gone. omega (gone, m_is)) in
+  let is_legal : legal 6 board found.0 ≡ true = grind only (found.1, found.2) in
+  let top = attained 6 board after (length board) found.0 found.1 is_legal in
+  omega ( ap status (outcome_step 0 6 board q nothing), top
+        , status_for_other (outcome_with 0 6 (play board found.0 q) (other q))
+        , end_low (play board found.0 q) (other q) )
+not_lost_soon (suc (suc m)) board q small m_is nothing = absurd (omega small)
+
+-- With at most one empty cell and no winning drop, the mover does not win.
+pub not_won_soon : (m : ℕ) (board : Board) (q : Player) → m ≤ 1
+    → ((j : ℕ) → j < length board → wins board j q ≡ false) → status (outcome_with m 6 board q) ≤ 1
+not_won_soon zero board q small none = end_low board q
+not_won_soon (suc zero) board q small none =
+  elim (either (has_four 6 board (other q))) [
+    | inl four ↦ omega (ap status (lost 1 6 board q four))
+    | inr nothing ↦
+      let after : ℕ → Outcome = λ j. for_other (outcome_with 0 6 (play board j q) (other q)) in
+      let all : status (best_drop 6 board after (length board)) ≤ 1 =
+        bounded 6 board after (length board) 1 (λ j below is_legal.
+          let no_four : has_four 6 (play board j q) q ≡ false = grind only (none j below, is_legal) in
+          let theirs : has_four 6 (play board j q) (other (other q)) ≡ false =
+            subst (λ (r : Player). has_four 6 (play board j q) r ≡ false) (sym (other_other q)) no_four in
+          omega (ap (λ (o : Outcome). status (for_other o)) (drawn 6 (play board j q) (other q) theirs))) in
+      omega (ap status (outcome_step 0 6 board q nothing), all)
+  ]
+not_won_soon (suc (suc m)) board q small none = absurd (omega small)
+
+-- Shortcut 6. One or two empty cells, the mover has no winning drop, and some drop does not lose
+-- at once. Then the game ends in a draw: the mover cannot win with what is left, and after that
+-- drop the other player cannot either.
+pub last_two : (cur mask n only skip cells : ℕ) (board : Board) (q : Player) → Shows cur mask board q
+    → cells ≡ empty_cells 6 board → cells ≢ 0 → cells ≤ 2 → has_four 6 board (other q) ≡ false → n < 2
+    → Scan cur mask 7 n only → Marks cur mask n only 7 skip true → status (outcome 6 board q) ≡ 1
+last_two cur mask n only skip cells board q shows cells_is some_empty few nothing small scan marks =
+  let after : ℕ → Outcome = λ k. for_other (outcome_with (cells - 1) 6 (play board k q) (other q)) in
+  let wide = shows.0.0 in
+  let at_most : status (best_drop 6 board after (length board)) ≤ 1 =
+    bounded 6 board after (length board) 1 (λ c below is_legal.
+      let inside : c < 7 = omega (wide, below) in
+      let room = room_of board c is_legal in
+      let not_won : wins board c q ≡ false = sym (wins_is cur mask board q c shows inside) ∙ scan.0 c inside in
+      let no_four : has_four 6 (play board c q) q ≡ false = grind only (not_won, is_legal) in
+      let theirs : has_four 6 (play board c q) (other (other q)) ≡ false =
+        subst (λ (r : Player). has_four 6 (play board c q) r ≡ false) (sym (other_other q)) no_four in
+      let left : cells - 1 ≡ empty_cells 6 (play board c q) = omega (empty_cells_play 6 board c q below room, cells_is) in
+      omega ( status_for_other (outcome_with (cells - 1) 6 (play board c q) (other q))
+            , not_lost_soon (cells - 1) (play board c q) (other q) (omega few) left theirs )) in
+  let good = marks.2 refl in
+  let x = good.0 in
+  let inside : x < 7 = good.1 in
+  let there = good.2 in
+  let landed = dropped cur mask board q x shows inside there in
+  let is_legal : legal 6 board x ≡ true = grind only (wide, landed.0, inside) in
+  let next_wide : length (play board x q) ≡ length board = length-set board x (column board x ++ [ q ]) in
+  let quiet : (j : ℕ) → j < length (play board x q) → wins (play board x q) j (other q) ≡ false =
+    λ j below.
+      let inside_j : j < 7 = omega (wide, next_wide, below) in
+      let on_words = reply_is cur mask board q x j shows inside there inside_j in
+      elim (same_or_not j x) [
+        | inl same ↦
+          sym on_words ∙ ap (λ y. threat (bit_xor cur mask) (bit_or mask (cell_of mask x)) y) same ∙ good.3.0
+        | inr differ ↦
+          let before : threat (bit_xor cur mask) mask j ≡ false =
+            let cases : (n ≡ 0) ⊎ (n ≡ 1) = omega small in
+            elim cases [
+              | inl none ↦ scan.1 none j inside_j
+              | inr one ↦ scan.3 one j inside_j (λ is_only. differ (is_only ∙ sym (good.3.1 one)))
+            ] in
+          sym on_words ∙ threat_kept cur mask board q x j shows inside differ there ∙ before
+      ] in
+  let top = attained 6 board after (length board) x (omega (wide, inside)) is_legal in
+  let this : status (outcome_with (cells - 1) 6 (play board x q) (other q)) ≤ 1 =
+    not_won_soon (cells - 1) (play board x q) (other q) (omega few) quiet in
+  omega ( outcome_is board q cells cells_is some_empty nothing, at_most, top
+        , status_for_other (outcome_with (cells - 1) 6 (play board x q) (other q)), this )

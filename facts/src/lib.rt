@@ -1,0 +1,2 @@
+//! Lemmas about the rules of Connect Four in `//spec`, and about the bounds that a search with an
+//! alpha-beta window returns. The crate has no code: see `specs/Lib.antt`.

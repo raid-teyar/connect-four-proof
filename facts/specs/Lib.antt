@@ -1,0 +1,192 @@
+-- Facts that follow from the rules in //spec, and facts about the answer of a search that looks
+-- only inside a window. None of this is trusted: every line here is a lemma with its proof, and no
+-- contract of a `main` names anything from this file.
+
+from Prim.Native.Nat use max, suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.connect_four.specs use
+    Board, Column, Outcome, Player, best_drop, better, column, draw, empty, empty_cells, first, for_other, has_four,
+    legal, loss, other, outcome_with, play, second, status, win
+from native.List use get_or, get_or-set-ne, get_or-set_same, length, length-append, replicate, set
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- THE RULES
+
+-- A player whose opponent has four in a row has lost, however many cells are empty.
+pub lost : (n h : ℕ) (board : Board) (p : Player) → has_four h board (other p) ≡ true → outcome_with n h board p ≡ loss
+lost zero h board p four = ap (λ (b : Bool). cond b loss draw) four
+lost (suc n) h board p four =
+  ap (λ (b : Bool). cond b loss (best_drop h board (λ c. for_other (outcome_with n h (play board c p) (other p))) (length board))) four
+
+-- A full board with no four in a row is a draw.
+pub drawn : (h : ℕ) (board : Board) (p : Player) → has_four h board (other p) ≡ false → outcome_with 0 h board p ≡ draw
+drawn h board p none = ap (λ (b : Bool). cond b loss draw) none
+
+-- Otherwise, with an empty cell, the outcome is that of the best drop.
+pub outcome_step : (n h : ℕ) (board : Board) (p : Player) → has_four h board (other p) ≡ false
+    → outcome_with (suc n) h board p ≡ best_drop h board (λ c. for_other (outcome_with n h (play board c p) (other p))) (length board)
+outcome_step n h board p none =
+  ap (λ (b : Bool). cond b loss (best_drop h board (λ c. for_other (outcome_with n h (play board c p) (other p))) (length board))) none
+
+-- `best_drop` for one more column, with the count written as code has it.
+pub best_drop_next : (h : ℕ) (board : Board) (after : ℕ → Outcome) (c : ℕ)
+    → best_drop h board after (c + 1) ≡ cond (legal h board c) (better (after c) (best_drop h board after c)) (best_drop h board after c)
+best_drop_next h board after c = let next : c + 1 ≡ suc c = omega in ap (λ n. best_drop h board after n) next
+
+-- A drop into a column with room takes one empty cell.
+pub empty_cells_play : (h : ℕ) (board : Board) (c : ℕ) (p : Player) → c < length board → length (column board c) < h
+    → empty_cells h (play board c p) + 1 ≡ empty_cells h board
+empty_cells_play h [] c p inside room = absurd omega
+empty_cells_play h (pile ∷ rest) zero p inside room = omega (length-append pile [ p ])
+empty_cells_play h (pile ∷ rest) (suc c) p inside room = let below = empty_cells_play h rest c p omega room in omega
+
+-- The piles after a drop into column `c`.
+pub column_played : (board : Board) (c : ℕ) (p : Player) → c < length board → column (play board c p) c ≡ column board c ++ [ p ]
+column_played board c p inside = get_or-set_same board c (column board c ++ [ p ]) [] inside
+
+pub column_kept : (board : Board) (c k : ℕ) (p : Player) → c ≢ k → column (play board c p) k ≡ column board k
+column_kept board c k p differ = get_or-set-ne board c k (column board c ++ [ p ]) [] differ
+
+-- A column of the empty board has no disc.
+pub column_empty : (width c : ℕ) → column (empty width) c ≡ []
+unfolding replicate
+column_empty zero c = refl
+column_empty (suc width) zero = refl
+column_empty (suc width) (suc c) = column_empty width c
+
+-- OUTCOMES AS NUMBERS
+
+pub status_bound : (o : Outcome) → status o ≤ 2
+status_bound loss = omega
+status_bound draw = omega
+status_bound win = omega
+
+pub status_for_other : (o : Outcome) → status (for_other o) ≡ 2 - status o
+status_for_other loss = refl
+status_for_other draw = refl
+status_for_other win = refl
+
+-- The better of two outcomes is the one with the larger number.
+pub status_better : (a b : Outcome) → status (better a b) ≡ max (status a) (status b)
+status_better loss loss = refl
+status_better loss draw = refl
+status_better loss win = refl
+status_better draw loss = refl
+status_better draw draw = refl
+status_better draw win = refl
+status_better win loss = refl
+status_better win draw = refl
+status_better win win = refl
+
+-- A test is true or false.
+pub either : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+either true = inl refl
+either false = inr refl
+
+-- More columns to choose from never make the best drop worse.
+pub best_drop_grows : (h : ℕ) (board : Board) (after : ℕ → Outcome) (c more : ℕ)
+    → status (best_drop h board after c) ≤ status (best_drop h board after (more + c))
+best_drop_grows h board after c zero =
+  let same : zero + c ≡ c = omega in omega (ap (λ n. status (best_drop h board after n)) same)
+best_drop_grows h board after c (suc more) =
+  let before = best_drop_grows h board after c more in
+  let rest = best_drop h board after (more + c) in
+  let next : suc more + c ≡ suc (more + c) = omega in
+  let whole = ap (λ n. best_drop h board after n) next in
+  elim (either (legal h board (more + c))) [
+    | inl is_legal ↦
+      omega (before, status_better (after (more + c)) rest,
+        ap status (whole ∙ ap (λ (b : Bool). cond b (better (after (more + c)) rest) rest) is_legal))
+    | inr not_legal ↦
+      omega (before, ap status (whole ∙ ap (λ (b : Bool). cond b (better (after (more + c)) rest) rest) not_legal))
+  ]
+
+-- THE ANSWER OF A SEARCH INSIDE A WINDOW
+
+-- What a search that only looks inside the window from `alpha` to `beta` says by answering
+-- `result`, when the true number is `value`. At or below `alpha`: the true number is no larger.
+-- At or above `beta`: it is no smaller. Strictly between: it is exactly that.
+abbrev pub Within : ℕ → ℕ → ℕ → ℕ → Type 0
+Within value alpha beta result =
+  (result ≤ alpha → value ≤ result) × (beta ≤ result → result ≤ value) × (alpha < result → result < beta → result ≡ value)
+
+-- The true number is such an answer in any window.
+pub within_exact : (value alpha beta : ℕ) → Within value alpha beta value
+within_exact value alpha beta = ((λ low. omega), (λ high. omega), (λ above below. refl))
+
+-- With the whole range from 0 to 2 as the window, the answer is the true number.
+pub within_whole : (value result : ℕ) → value ≤ 2 → result ≤ 2 → Within value 0 2 result → result ≡ value
+within_whole value result small_value small_result within =
+  let cases : (result ≡ 0) ⊎ (result ≡ 1) ⊎ (result ≡ 2) = omega in
+  elim cases [
+    | inl none ↦ omega (within.0 omega)
+    | inr some ↦ elim some [
+        | inl one ↦ within.2 omega omega
+        | inr two ↦ omega (within.1 omega)
+      ]
+  ]
+
+-- Seen from the other player, numbers turn over (`2 - n`), and so does the window.
+pub within_turned : (value alpha beta result : ℕ) → value ≤ 2 → result ≤ 2 → alpha < beta → beta ≤ 2
+    → Within value (2 - beta) (2 - alpha) result → Within (2 - value) alpha beta (2 - result)
+within_turned value alpha beta result small_value small_result wide small_beta within =
+  ( (λ low. omega (within.1 omega))
+  , (λ high. omega (within.0 omega))
+  , (λ above below. omega (within.2 omega omega))
+  )
+
+-- One more drop. `best` answers for the drops so far in the window from `alpha` to `beta`, and has
+-- not reached `beta`. The new drop was searched in the window from the larger of `alpha` and
+-- `best` to `beta`, and answered `mine`. Then the larger of `best` and `mine` answers for all of them.
+pub within_next : (so_far this alpha beta best mine : ℕ) → alpha < beta → best < beta
+    → Within so_far alpha beta best → Within this (max alpha best) beta mine
+    → Within (max this so_far) alpha beta (max best mine)
+within_next so_far this alpha beta best mine wide going before now =
+  let cases : (best ≤ alpha) ⊎ (alpha < best) = omega in
+  elim cases [
+    | inl under ↦
+      let old = before.0 under in
+      let cases2 : (mine ≤ alpha) ⊎ (alpha < mine) = omega in
+      elim cases2 [
+        | inl low ↦
+          let new = now.0 omega in
+          ((λ l. omega), (λ h. absurd omega), (λ a b. absurd omega))
+        | inr over ↦
+          let cases3 : (mine < beta) ⊎ (beta ≤ mine) = omega in
+          elim cases3 [
+            | inl inside ↦
+              let new = now.2 omega inside in
+              ((λ l. absurd omega), (λ h. absurd omega), (λ a b. omega))
+            | inr high ↦
+              let new = now.1 high in
+              ((λ l. absurd omega), (λ h. omega), (λ a b. absurd omega))
+          ]
+      ]
+    | inr over ↦
+      let old = before.2 over going in
+      let cases2 : (mine ≤ best) ⊎ (best < mine) = omega in
+      elim cases2 [
+        | inl low ↦
+          let new = now.0 omega in
+          ((λ l. absurd omega), (λ h. absurd omega), (λ a b. omega))
+        | inr more ↦
+          let cases3 : (mine < beta) ⊎ (beta ≤ mine) = omega in
+          elim cases3 [
+            | inl inside ↦
+              let new = now.2 omega inside in
+              ((λ l. absurd omega), (λ h. absurd omega), (λ a b. omega))
+            | inr high ↦
+              let new = now.1 high in
+              ((λ l. absurd omega), (λ h. omega), (λ a b. absurd omega))
+          ]
+      ]
+  ]
+
+-- An answer that has reached `beta` stays one when the true number can only be larger.
+pub within_cut : (so_far all alpha beta best : ℕ) → alpha < beta → beta ≤ best → so_far ≤ all
+    → Within so_far alpha beta best → Within all alpha beta best
+within_cut so_far all alpha beta best wide reached grows before =
+  let old = before.1 reached in
+  ((λ l. absurd omega), (λ h. omega), (λ a b. absurd omega))

@@ -1,0 +1,617 @@
+-- How two words stand for a 7×6 board, and facts about them. Bit `c * 7 + r` is the cell in column
+-- `c`, row `r`. Each column has seven bits and only six cells: the top bit of a column is never
+-- set, so that a run of four bits cannot go from one column into the next. This is //bitfacts
+-- with the numbers of the 7×6 board, and with the code's two formulas named: `four_in` and `cell_of`.
+--
+-- None of this is trusted. The definitions are the proofs' vocabulary: no contract of a `main`
+-- names them. The rest are lemmas with their proofs.
+
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.connect_four.specs use
+    Board, Column, Outcome, Player, column, empty, first, four_at, has_four, holds, is_disc_of, other, play, second,
+    some_below
+from Rattle.connect_four_facts.specs use column_empty, column_kept, column_played, either
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_end, at_front, same_or_not
+from native.Bits use
+    eq_of_test_bit-eq, test_bit, test_bit-bit_and, test_bit-bit_or, test_bit-bit_xor, test_bit-div-two-pow,
+    test_bit-mod-two-pow, test_bit-mul-two-pow, test_bit-two-pow, test_bit-two-pow-sub-one, two-pow-pos, zero-test_bit,
+    bit_and-two-pow-sub-one
+from native.Bool use eqb, eqb-eq-true_iff, leb, ltb
+from native.Nat use add-div_right, pow-add
+from std.Bool use beq, not
+from native.List use get_elem?, get_elem?-eq-none, get_or, get_or-eq_default, length, length-append, length-set, replicate, set
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- THE VOCABULARY
+
+-- A board of seven columns with at most six discs in each.
+abbrev pub Fits : Board → Type 0
+Fits board = (length board ≡ 7) × ((c : ℕ) → length (column board c) ≤ 6)
+
+-- The word has a bit for each disc of `player`, and no other.
+abbrev pub Stones : ℕ → Board → Player → Type 0
+Stones word board player = (i : ℕ) → test_bit word i ≡ holds board player (i / 7) (i % 7)
+
+-- The word has a bit for each cell that holds a disc, and no other.
+abbrev pub Filled : ℕ → Board → Type 0
+Filled word board = (i : ℕ) → test_bit word i ≡ ltb (i % 7) (length (column board (i / 7)))
+
+-- The two words of a position: `cur` has the discs of `player`, who is to move, and `mask` has all discs.
+abbrev pub Shows : ℕ → ℕ → Board → Player → Type 0
+Shows cur mask board player = Fits board × Stones cur board player × Filled mask board
+
+-- CELLS
+
+pub no_disc : (q : Player) → is_disc_of q none ≡ false
+no_disc first = refl
+no_disc second = refl
+
+-- A cell above the sixth row holds nothing, and neither does a cell right of the seventh column.
+pub holds_high : (board : Board) (q : Player) (c r : ℕ) → Fits board → 6 ≤ r → holds board q c r ≡ false
+holds_high board q c r fits high =
+  ap (λ (cell : Option Player). is_disc_of q cell) (get_elem?-eq-none (column board c) (omega (fits.1 c, high))) ∙ no_disc q
+
+pub holds_off : (board : Board) (q : Player) (c r : ℕ) → Fits board → 7 ≤ c → holds board q c r ≡ false
+holds_off board q c r fits off =
+  let gone : column board c ≡ [] = get_or-eq_default board [] (omega (fits.0, off)) in
+  ap (λ (pile : Column). is_disc_of q (get_elem? pile r)) gone ∙ no_disc q
+
+-- A bit of the word, named by its column and row.
+pub stone : (pos : ℕ) (board : Board) (q : Player) → Stones pos board q → (j c r : ℕ) → j ≡ c * 7 + r → r < 7
+    → test_bit pos j ≡ holds board q c r
+stone pos board q stones j c r here low =
+  let col : j / 7 ≡ c = omega in
+  let row : j % 7 ≡ r = omega in
+  stones j ∙ ap (λ k. holds board q k (j % 7)) col ∙ ap (λ k. holds board q c k) row
+
+pub filled_at : (mask : ℕ) (board : Board) → Filled mask board → (j c r : ℕ) → j ≡ c * 7 + r → r < 7
+    → test_bit mask j ≡ ltb r (length (column board c))
+filled_at mask board filled j c r here low =
+  let col : j / 7 ≡ c = omega in
+  let row : j % 7 ≡ r = omega in
+  filled j ∙ ap (λ k. ltb (j % 7) (length (column board k))) col ∙ ap (λ k. ltb k (length (column board c))) row
+
+-- SEARCHES BELOW A NUMBER
+
+pub some_below_none : (n : ℕ) (test : ℕ → Bool) → ((k : ℕ) → k < n → test k ≡ false) → some_below n test ≡ false
+some_below_none zero test all_fail = refl
+some_below_none (suc n) test all_fail =
+  grind only (all_fail n omega, some_below_none n test (λ k below. all_fail k omega))
+
+pub none_below : (n : ℕ) (test : ℕ → Bool) → some_below n test ≡ false → (k : ℕ) → k < n → test k ≡ false
+none_below zero test fails k below = absurd omega
+none_below (suc n) test fails k below =
+  let cases : (k ≡ n) ⊎ (k < n) = omega in
+  elim cases [
+    | inl last ↦ ap test last ∙ grind only (fails)
+    | inr before ↦ none_below n test (grind only (fails)) k before
+  ]
+
+-- FOUR IN A ROW BY SHIFTS
+
+-- The word whose bit `i` says that bits `i`, `i + s`, `i + t` and `i + s + t` of `pos` are all
+-- set. The code computes it with `t` twice `s`: four bits in a line with step `s`.
+abbrev pub line_word : ℕ → ℕ → ℕ → ℕ
+line_word pos s t = bit_and (bit_and pos (pos / 2 ^ s)) (bit_and pos (pos / 2 ^ s) / 2 ^ t)
+
+pub line_bit : (pos s t i : ℕ)
+    → test_bit (line_word pos s t) i
+      ≡ ((test_bit pos i && test_bit pos (s + i)) && (test_bit pos (t + i) && test_bit pos (s + (t + i))))
+line_bit pos s t i = simp (test_bit-bit_and, test_bit-div-two-pow)
+
+-- The four lines of the rules' `four_at`, one each.
+abbrev pub across : Board → Player → ℕ → ℕ → Bool
+across board q c r = holds board q c r && holds board q (c + 1) r && holds board q (c + 2) r && holds board q (c + 3) r
+
+abbrev pub upward : Board → Player → ℕ → ℕ → Bool
+upward board q c r = holds board q c r && holds board q c (r + 1) && holds board q c (r + 2) && holds board q c (r + 3)
+
+abbrev pub rising : Board → Player → ℕ → ℕ → Bool
+rising board q c r =
+  holds board q c r && holds board q (c + 1) (r + 1) && holds board q (c + 2) (r + 2) && holds board q (c + 3) (r + 3)
+
+abbrev pub falling : Board → Player → ℕ → ℕ → Bool
+falling board q c r =
+  holds board q (c + 3) r && holds board q (c + 2) (r + 1) && holds board q (c + 1) (r + 2) && holds board q c (r + 3)
+
+pub four_at_is : (board : Board) (q : Player) (c r : ℕ)
+    → four_at board q c r ≡ (across board q c r || upward board q c r || rising board q c r || falling board q c r)
+four_at_is board q c r = refl
+
+-- If a line's word is 0, no cell of the board starts such a line. A line that would need a cell
+-- above the sixth row is not there by `holds_high`, with no bit looked at.
+
+pub across_none : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q → line_word pos 7 14 ≡ 0
+    → (c r : ℕ) → r < 6 → across board q c r ≡ false
+across_none pos board q fits stones nothing c r low =
+  let i = c * 7 + r in
+  let bit : test_bit (line_word pos 7 14) i ≡ false = ap (λ w. test_bit w i) nothing ∙ zero-test_bit i in
+  grind only (bit, line_bit pos 7 14 i,
+    stone pos board q stones i c r refl omega,
+    stone pos board q stones (7 + i) (c + 1) r omega omega,
+    stone pos board q stones (14 + i) (c + 2) r omega omega,
+    stone pos board q stones (7 + (14 + i)) (c + 3) r omega omega)
+
+pub upward_none : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q → line_word pos 1 2 ≡ 0
+    → (c r : ℕ) → upward board q c r ≡ false
+upward_none pos board q fits stones nothing c r =
+  let cases : (r ≤ 2) ⊎ (3 ≤ r) = omega in
+  elim cases [
+    | inl lowest ↦
+      let i = c * 7 + r in
+      let bit : test_bit (line_word pos 1 2) i ≡ false = ap (λ w. test_bit w i) nothing ∙ zero-test_bit i in
+      grind only (bit, line_bit pos 1 2 i,
+        stone pos board q stones i c r refl omega,
+        stone pos board q stones (1 + i) c (r + 1) omega omega,
+        stone pos board q stones (2 + i) c (r + 2) omega omega,
+        stone pos board q stones (1 + (2 + i)) c (r + 3) omega omega)
+    | inr higher ↦ grind only (holds_high board q c (r + 3) fits omega)
+  ]
+
+pub rising_none : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q → line_word pos 8 16 ≡ 0
+    → (c r : ℕ) → rising board q c r ≡ false
+rising_none pos board q fits stones nothing c r =
+  let cases : (r ≤ 2) ⊎ (3 ≤ r) = omega in
+  elim cases [
+    | inl lowest ↦
+      let i = c * 7 + r in
+      let bit : test_bit (line_word pos 8 16) i ≡ false = ap (λ w. test_bit w i) nothing ∙ zero-test_bit i in
+      grind only (bit, line_bit pos 8 16 i,
+        stone pos board q stones i c r refl omega,
+        stone pos board q stones (8 + i) (c + 1) (r + 1) omega omega,
+        stone pos board q stones (16 + i) (c + 2) (r + 2) omega omega,
+        stone pos board q stones (8 + (16 + i)) (c + 3) (r + 3) omega omega)
+    | inr higher ↦ grind only (holds_high board q (c + 3) (r + 3) fits omega)
+  ]
+
+pub falling_none : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q → line_word pos 6 12 ≡ 0
+    → (c r : ℕ) → falling board q c r ≡ false
+falling_none pos board q fits stones nothing c r =
+  let cases : (r ≤ 2) ⊎ (3 ≤ r) = omega in
+  elim cases [
+    | inl lowest ↦
+      let i = c * 7 + (r + 3) in
+      let bit : test_bit (line_word pos 6 12) i ≡ false = ap (λ w. test_bit w i) nothing ∙ zero-test_bit i in
+      grind only (bit, line_bit pos 6 12 i,
+        stone pos board q stones i c (r + 3) refl omega,
+        stone pos board q stones (6 + i) (c + 1) (r + 2) omega omega,
+        stone pos board q stones (12 + i) (c + 2) (r + 1) omega omega,
+        stone pos board q stones (6 + (12 + i)) (c + 3) r omega omega)
+    | inr higher ↦ grind only (holds_high board q c (r + 3) fits omega)
+  ]
+
+-- And back: if no cell of the board starts such a line, the word is 0. Bit by bit: a bit of the
+-- word is four bits of `pos`, and they are the four cells of a line, or one of them is in the
+-- spare row or off the board.
+
+pub across_zero : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → ((c r : ℕ) → c < 7 → r < 6 → across board q c r ≡ false) → line_word pos 7 14 ≡ 0
+across_zero pos board q fits stones nowhere =
+  eq_of_test_bit-eq (line_word pos 7 14) 0 (λ i.
+    let c = i / 7 in
+    let r = i % 7 in
+    let bits = line_bit pos 7 14 i in
+    let s0 = stone pos board q stones i c r omega omega in
+    let on_board : (c < 7) ⊎ (7 ≤ c) = omega in
+    let in_rows : (r < 6) ⊎ (6 ≤ r) = omega in
+    elim on_board [
+      | inl inside ↦ elim in_rows [
+          | inl low ↦
+            grind only (bits, s0, zero-test_bit i, nowhere c r inside low,
+              stone pos board q stones (7 + i) (c + 1) r omega omega,
+              stone pos board q stones (14 + i) (c + 2) r omega omega,
+              stone pos board q stones (7 + (14 + i)) (c + 3) r omega omega)
+          | inr high ↦ grind only (bits, s0, zero-test_bit i, holds_high board q c r fits high)
+        ]
+      | inr off ↦ grind only (bits, s0, zero-test_bit i, holds_off board q c r fits off)
+    ])
+
+pub upward_zero : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → ((c r : ℕ) → c < 7 → r < 6 → upward board q c r ≡ false) → line_word pos 1 2 ≡ 0
+upward_zero pos board q fits stones nowhere =
+  eq_of_test_bit-eq (line_word pos 1 2) 0 (λ i.
+    let c = i / 7 in
+    let r = i % 7 in
+    let bits = line_bit pos 1 2 i in
+    let zero_bit = zero-test_bit i in
+    let rows : (r ≤ 2) ⊎ (r ≡ 3) ⊎ (r ≡ 4) ⊎ (r ≡ 5) ⊎ (r ≡ 6) = omega in
+    elim rows [
+      | inl real ↦
+        let s0 = stone pos board q stones i c r omega omega in
+        let on_board : (c < 7) ⊎ (7 ≤ c) = omega in
+        elim on_board [
+          | inl inside ↦
+            grind only (bits, zero_bit, s0, nowhere c r inside omega,
+              stone pos board q stones (1 + i) c (r + 1) omega omega,
+              stone pos board q stones (2 + i) c (r + 2) omega omega,
+              stone pos board q stones (1 + (2 + i)) c (r + 3) omega omega)
+          | inr off ↦ grind only (bits, zero_bit, s0, holds_off board q c r fits off)
+        ]
+      | inr above0 ↦ elim above0 [
+          | inl r3 ↦
+            grind only (bits, zero_bit, holds_high board q c 6 fits omega,
+              stone pos board q stones (1 + (2 + i)) c 6 omega omega)
+          | inr above1 ↦ elim above1 [
+              | inl r4 ↦
+            grind only (bits, zero_bit, holds_high board q c 6 fits omega,
+              stone pos board q stones (2 + i) c 6 omega omega)
+              | inr above2 ↦ elim above2 [
+                  | inl r5 ↦
+            grind only (bits, zero_bit, holds_high board q c 6 fits omega,
+              stone pos board q stones (1 + i) c 6 omega omega)
+                  | inr r6 ↦
+            grind only (bits, zero_bit, holds_high board q c 6 fits omega,
+              stone pos board q stones i c 6 omega omega)
+                ]
+            ]
+        ]
+    ])
+
+pub rising_zero : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → ((c r : ℕ) → c < 7 → r < 6 → rising board q c r ≡ false) → line_word pos 8 16 ≡ 0
+rising_zero pos board q fits stones nowhere =
+  eq_of_test_bit-eq (line_word pos 8 16) 0 (λ i.
+    let c = i / 7 in
+    let r = i % 7 in
+    let bits = line_bit pos 8 16 i in
+    let zero_bit = zero-test_bit i in
+    let rows : (r ≤ 2) ⊎ (r ≡ 3) ⊎ (r ≡ 4) ⊎ (r ≡ 5) ⊎ (r ≡ 6) = omega in
+    elim rows [
+      | inl real ↦
+        let s0 = stone pos board q stones i c r omega omega in
+        let on_board : (c < 7) ⊎ (7 ≤ c) = omega in
+        elim on_board [
+          | inl inside ↦
+            grind only (bits, zero_bit, s0, nowhere c r inside omega,
+              stone pos board q stones (8 + i) (c + 1) (r + 1) omega omega,
+              stone pos board q stones (16 + i) (c + 2) (r + 2) omega omega,
+              stone pos board q stones (8 + (16 + i)) (c + 3) (r + 3) omega omega)
+          | inr off ↦ grind only (bits, zero_bit, s0, holds_off board q c r fits off)
+        ]
+      | inr above0 ↦ elim above0 [
+          | inl r3 ↦
+            grind only (bits, zero_bit, holds_high board q (c + 3) 6 fits omega,
+              stone pos board q stones (8 + (16 + i)) (c + 3) 6 omega omega)
+          | inr above1 ↦ elim above1 [
+              | inl r4 ↦
+            grind only (bits, zero_bit, holds_high board q (c + 2) 6 fits omega,
+              stone pos board q stones (16 + i) (c + 2) 6 omega omega)
+              | inr above2 ↦ elim above2 [
+                  | inl r5 ↦
+            grind only (bits, zero_bit, holds_high board q (c + 1) 6 fits omega,
+              stone pos board q stones (8 + i) (c + 1) 6 omega omega)
+                  | inr r6 ↦
+            grind only (bits, zero_bit, holds_high board q c 6 fits omega,
+              stone pos board q stones i c 6 omega omega)
+                ]
+            ]
+        ]
+    ])
+
+pub falling_zero : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → ((c r : ℕ) → c < 7 → r < 6 → falling board q c r ≡ false) → line_word pos 6 12 ≡ 0
+falling_zero pos board q fits stones nowhere =
+  eq_of_test_bit-eq (line_word pos 6 12) 0 (λ i.
+    let c = i / 7 in
+    let r = i % 7 in
+    let bits = line_bit pos 6 12 i in
+    let zero_bit = zero-test_bit i in
+    let rows : (r ≡ 0) ⊎ (r ≡ 1) ⊎ (r ≡ 2) ⊎ (r ≡ 3) ⊎ (r ≡ 4) ⊎ (r ≡ 5) ⊎ (r ≡ 6) = omega in
+    elim rows [
+      | inl r0 ↦
+            grind only (bits, zero_bit, holds_high board q c 6 fits omega,
+              stone pos board q stones (6 + i) c 6 omega omega)
+      | inr above0 ↦ elim above0 [
+          | inl r1 ↦
+            grind only (bits, zero_bit, holds_high board q (c + 1) 6 fits omega,
+              stone pos board q stones (12 + i) (c + 1) 6 omega omega)
+          | inr above1 ↦ elim above1 [
+              | inl r2 ↦
+            grind only (bits, zero_bit, holds_high board q (c + 2) 6 fits omega,
+              stone pos board q stones (6 + (12 + i)) (c + 2) 6 omega omega)
+              | inr above2 ↦ elim above2 [
+                  | inl r3 ↦
+        let s0 = stone pos board q stones i c (0 + 3) omega omega in
+        let on_board : (c < 7) ⊎ (7 ≤ c) = omega in
+        elim on_board [
+          | inl inside ↦
+            grind only (bits, zero_bit, s0, nowhere c 0 inside omega,
+              stone pos board q stones (6 + i) (c + 1) (0 + 2) omega omega,
+              stone pos board q stones (12 + i) (c + 2) (0 + 1) omega omega,
+              stone pos board q stones (6 + (12 + i)) (c + 3) 0 omega omega)
+          | inr off ↦ grind only (bits, zero_bit, s0, holds_off board q c (0 + 3) fits off)
+        ]
+                  | inr above3 ↦ elim above3 [
+                      | inl r4 ↦
+        let s0 = stone pos board q stones i c (1 + 3) omega omega in
+        let on_board : (c < 7) ⊎ (7 ≤ c) = omega in
+        elim on_board [
+          | inl inside ↦
+            grind only (bits, zero_bit, s0, nowhere c 1 inside omega,
+              stone pos board q stones (6 + i) (c + 1) (1 + 2) omega omega,
+              stone pos board q stones (12 + i) (c + 2) (1 + 1) omega omega,
+              stone pos board q stones (6 + (12 + i)) (c + 3) 1 omega omega)
+          | inr off ↦ grind only (bits, zero_bit, s0, holds_off board q c (1 + 3) fits off)
+        ]
+                      | inr above4 ↦ elim above4 [
+                          | inl r5 ↦
+        let s0 = stone pos board q stones i c (2 + 3) omega omega in
+        let on_board : (c < 7) ⊎ (7 ≤ c) = omega in
+        elim on_board [
+          | inl inside ↦
+            grind only (bits, zero_bit, s0, nowhere c 2 inside omega,
+              stone pos board q stones (6 + i) (c + 1) (2 + 2) omega omega,
+              stone pos board q stones (12 + i) (c + 2) (2 + 1) omega omega,
+              stone pos board q stones (6 + (12 + i)) (c + 3) 2 omega omega)
+          | inr off ↦ grind only (bits, zero_bit, s0, holds_off board q c (2 + 3) fits off)
+        ]
+                          | inr r6 ↦
+            grind only (bits, zero_bit, holds_high board q c 6 fits omega, stone pos board q stones i c 6 omega omega)
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ])
+
+-- Together: the code's four words are all 0 exactly if the rules find no four in a row.
+
+pub four_none : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → line_word pos 1 2 ≡ 0 → line_word pos 7 14 ≡ 0 → line_word pos 6 12 ≡ 0 → line_word pos 8 16 ≡ 0
+    → has_four 6 board q ≡ false
+four_none pos board q fits stones no_up no_across no_falling no_rising =
+  subst (λ width. some_below width (λ c. some_below 6 (λ r. four_at board q c r)) ≡ false) (sym fits.0)
+    (some_below_none 7 (λ c. some_below 6 (λ r. four_at board q c r)) (λ c inside.
+      some_below_none 6 (λ r. four_at board q c r) (λ r low.
+        grind only (four_at_is board q c r, across_none pos board q fits stones no_across c r low,
+          upward_none pos board q fits stones no_up c r, rising_none pos board q fits stones no_rising c r,
+          falling_none pos board q fits stones no_falling c r))))
+
+pub no_four_at : (board : Board) (q : Player) → Fits board → has_four 6 board q ≡ false
+    → (c r : ℕ) → c < 7 → r < 6 → four_at board q c r ≡ false
+no_four_at board q fits nothing c r inside low =
+  none_below 6 (λ r. four_at board q c r)
+    (none_below 7 (λ c. some_below 6 (λ r. four_at board q c r))
+      (subst (λ width. some_below width (λ c. some_below 6 (λ r. four_at board q c r)) ≡ false) fits.0 nothing)
+      c inside)
+    r low
+
+pub no_four_upward : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → has_four 6 board q ≡ false → line_word pos 1 2 ≡ 0
+no_four_upward pos board q fits stones nothing =
+  upward_zero pos board q fits stones (λ c r inside low.
+    grind only (four_at_is board q c r, no_four_at board q fits nothing c r inside low))
+
+pub no_four_across : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → has_four 6 board q ≡ false → line_word pos 7 14 ≡ 0
+no_four_across pos board q fits stones nothing =
+  across_zero pos board q fits stones (λ c r inside low.
+    grind only (four_at_is board q c r, no_four_at board q fits nothing c r inside low))
+
+pub no_four_falling : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → has_four 6 board q ≡ false → line_word pos 6 12 ≡ 0
+no_four_falling pos board q fits stones nothing =
+  falling_zero pos board q fits stones (λ c r inside low.
+    grind only (four_at_is board q c r, no_four_at board q fits nothing c r inside low))
+
+pub no_four_rising : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q
+    → has_four 6 board q ≡ false → line_word pos 8 16 ≡ 0
+no_four_rising pos board q fits stones nothing =
+  rising_zero pos board q fits stones (λ c r inside low.
+    grind only (four_at_is board q c r, no_four_at board q fits nothing c r inside low))
+
+-- THE CODE'S TEST, AS ONE FUNCTION OF THE WORD
+
+-- What the code's `alignment` computes: is one of the four words not 0?
+abbrev pub four_in : ℕ → Bool
+four_in pos =
+  not (eqb (line_word pos 1 2) 0) || not (eqb (line_word pos 7 14) 0) || not (eqb (line_word pos 6 12) 0)
+    || not (eqb (line_word pos 8 16) 0)
+
+pub word_set : (w : ℕ) → w ≢ 0 → not (eqb w 0) ≡ true
+word_set w there =
+  elim (either (eqb w 0)) [
+    | inl is_zero ↦ absurd (there ((eqb-eq-true_iff w 0).0 is_zero))
+    | inr differs ↦ ap not differs
+  ]
+
+pub word_clear : (w : ℕ) → w ≡ 0 → not (eqb w 0) ≡ false
+word_clear w gone = ap (λ x. not (eqb x 0)) gone
+
+-- It is the rules' `has_four`, for any board whose discs of one player the word has.
+pub four_in_is : (pos : ℕ) (board : Board) (q : Player) → Fits board → Stones pos board q → four_in pos ≡ has_four 6 board q
+four_in_is pos board q fits stones =
+  elim (either (has_four 6 board q)) [
+    | inl four ↦ elim (either (four_in pos)) [
+        | inl found ↦ found ∙ sym four
+        | inr missed ↦
+          let z1 : eqb (line_word pos 1 2) 0 ≡ true = grind only (missed) in
+          let z2 : eqb (line_word pos 7 14) 0 ≡ true = grind only (missed) in
+          let z3 : eqb (line_word pos 6 12) 0 ≡ true = grind only (missed) in
+          let z4 : eqb (line_word pos 8 16) 0 ≡ true = grind only (missed) in
+          let nothing : has_four 6 board q ≡ false =
+            four_none pos board q fits stones ((eqb-eq-true_iff (line_word pos 1 2) 0).0 z1)
+              ((eqb-eq-true_iff (line_word pos 7 14) 0).0 z2) ((eqb-eq-true_iff (line_word pos 6 12) 0).0 z3)
+              ((eqb-eq-true_iff (line_word pos 8 16) 0).0 z4) in
+          grind only (four, nothing)
+      ]
+    | inr nothing ↦
+      grind only (nothing, word_clear (line_word pos 1 2) (no_four_upward pos board q fits stones nothing),
+        word_clear (line_word pos 7 14) (no_four_across pos board q fits stones nothing),
+        word_clear (line_word pos 6 12) (no_four_falling pos board q fits stones nothing),
+        word_clear (line_word pos 8 16) (no_four_rising pos board q fits stones nothing))
+  ]
+
+-- A DROP
+
+-- `&` with a word that is shifted left looks at the other word shifted right.
+pub and_shifted : (n m k : ℕ) → bit_and n (m * 2 ^ k) ≡ bit_and (n / 2 ^ k) m * 2 ^ k
+and_shifted n m k =
+  eq_of_test_bit-eq (bit_and n (m * 2 ^ k)) (bit_and (n / 2 ^ k) m * 2 ^ k) (λ i.
+    let left = test_bit-bit_and n (m * 2 ^ k) i in
+    let moved = test_bit-mul-two-pow k m i in
+    let right = test_bit-mul-two-pow k (bit_and (n / 2 ^ k) m) i in
+    let inner = test_bit-bit_and (n / 2 ^ k) m (i - k) in
+    let down = test_bit-div-two-pow k n (i - k) in
+    let cases : (k ≤ i) ⊎ (i < k) = omega in
+    elim cases [
+      | inl above ↦
+        let back : k + (i - k) ≡ i = omega in
+        grind only (left, moved, right, inner, down, ap (λ j. test_bit n j) back, above)
+      | inr below ↦ grind only (left, moved, right, below)
+    ])
+
+-- The five bits of a column of `mask`, as a number: its discs are the low bits, all set.
+pub column_digit : (mask : ℕ) (board : Board) → Fits board → Filled mask board → (c : ℕ)
+    → mask / 2 ^ (c * 7) % 2 ^ 7 ≡ 2 ^ length (column board c) - 1
+column_digit mask board fits filled c =
+  let h = length (column board c) in
+  eq_of_test_bit-eq (mask / 2 ^ (c * 7) % 2 ^ 7) (2 ^ h - 1) (λ j.
+    let cut = test_bit-mod-two-pow 7 (mask / 2 ^ (c * 7)) j in
+    let down = test_bit-div-two-pow (c * 7) mask j in
+    let ones = test_bit-two-pow-sub-one h j in
+    let cases : (j < 7) ⊎ (7 ≤ j) = omega in
+    elim cases [
+      | inl low ↦ grind only (cut, down, ones, low, filled_at mask board filled (c * 7 + j) c j refl low)
+      | inr high ↦ grind only (cut, ones, high, fits.1 c)
+    ])
+
+-- One more than a column of `h` set bits is the single bit `h`: within six bits if `h` is below 6.
+pub digit_next : (x h : ℕ) → h ≤ 6 → x % 128 ≡ 2 ^ h - 1 → (x + 1) % 64 ≡ cond (ltb h 6) (2 ^ h) 0
+digit_next x zero small is = omega is
+digit_next x (suc zero) small is = omega is
+digit_next x (suc (suc zero)) small is = omega is
+digit_next x (suc (suc (suc zero))) small is = omega is
+digit_next x (suc (suc (suc (suc zero)))) small is = omega is
+digit_next x (suc (suc (suc (suc (suc zero))))) small is = omega is
+digit_next x (suc (suc (suc (suc (suc (suc zero)))))) small is = omega is
+digit_next x (suc (suc (suc (suc (suc (suc (suc h))))))) small is = absurd (omega small)
+
+-- What the code's `(mask + bottom(c)) & colmask(c)` is: the bit of the lowest empty cell of
+-- column `c`, or 0 if the column is full.
+pub drop_is : (mask : ℕ) (board : Board) → Fits board → Filled mask board → (c : ℕ)
+    → bit_and (mask + 2 ^ (c * 7)) (63 * 2 ^ (c * 7))
+      ≡ cond (ltb (length (column board c)) 6) (2 ^ (c * 7 + length (column board c))) 0
+drop_is mask board fits filled c =
+  let k = c * 7 in
+  let h = length (column board c) in
+  let x = mask / 2 ^ k in
+  let shifted : bit_and (mask + 2 ^ k) (63 * 2 ^ k) ≡ bit_and ((mask + 2 ^ k) / 2 ^ k) 63 * 2 ^ k =
+    and_shifted (mask + 2 ^ k) 63 k in
+  let carried : (mask + 2 ^ k) / 2 ^ k ≡ x + 1 = add-div_right mask (two-pow-pos k) in
+  let low4 : bit_and (x + 1) 63 ≡ (x + 1) % 64 = bit_and-two-pow-sub-one 6 (x + 1) in
+  let digit : (x + 1) % 64 ≡ cond (ltb h 6) (2 ^ h) 0 = digit_next x h (fits.1 c) (column_digit mask board fits filled c) in
+  let so_far : bit_and (mask + 2 ^ k) (63 * 2 ^ k) ≡ cond (ltb h 6) (2 ^ h) 0 * 2 ^ k =
+    shifted ∙ ap (λ y. bit_and y 63 * 2 ^ k) carried ∙ ap (λ y. y * 2 ^ k) (low4 ∙ digit) in
+  elim (either (ltb h 6)) [
+    | inl room ↦
+      let sum : h + k ≡ k + h = omega in
+      so_far ∙ ap (λ (b : Bool). cond b (2 ^ h) 0 * 2 ^ k) room ∙ sym (pow-add 2 h k) ∙ ap (λ e. 2 ^ e) sum
+        ∙ sym (ap (λ (b : Bool). cond b (2 ^ (k + h)) 0) room)
+    | inr full ↦
+      let nothing : 0 * 2 ^ k ≡ 0 = omega in
+      so_far ∙ ap (λ (b : Bool). cond b (2 ^ h) 0 * 2 ^ k) full ∙ nothing
+        ∙ sym (ap (λ (b : Bool). cond b (2 ^ (k + h)) 0) full)
+  ]
+
+-- THE POSITION AFTER A DROP
+
+-- A disc is one player's or the other's.
+pub other_disc : (q d : Player) → is_disc_of (other q) (some d) ≡ not (is_disc_of q (some d))
+other_disc first first = refl
+other_disc first second = refl
+other_disc second first = refl
+other_disc second second = refl
+
+-- In a pile: the other player's discs are the cells below the top that are not this player's.
+pub other_in_pile : (pile : Column) (q : Player) (r : ℕ)
+    → is_disc_of (other q) (get_elem? pile r) ≡ (ltb r (length pile) && not (is_disc_of q (get_elem? pile r)))
+other_in_pile [] q r = no_disc (other q) ∙ grind only (no_disc q)
+other_in_pile (d ∷ rest) q zero = grind only (other_disc q d)
+other_in_pile (d ∷ rest) q (suc r) = grind only (other_in_pile rest q r)
+
+-- A disc is below the top of its pile.
+pub own_in_pile : (pile : Column) (q : Player) (r : ℕ)
+    → is_disc_of q (get_elem? pile r) ≡ (ltb r (length pile) && is_disc_of q (get_elem? pile r))
+own_in_pile [] q r = no_disc q ∙ grind only (no_disc q)
+own_in_pile (d ∷ rest) q zero = grind
+own_in_pile (d ∷ rest) q (suc r) = grind only (own_in_pile rest q r)
+
+-- `cur ^ mask` has the discs of the other player.
+pub stones_other : (cur mask : ℕ) (board : Board) (q : Player) → Stones cur board q → Filled mask board
+    → Stones (bit_xor cur mask) board (other q)
+stones_other cur mask board q stones filled i =
+  grind only (test_bit-bit_xor cur mask i, stones i, filled i, other_in_pile (column board (i / 7)) q (i % 7),
+    own_in_pile (column board (i / 7)) q (i % 7))
+
+-- No word shows the empty board.
+pub shows_empty : (q : Player) → Shows 0 0 (empty 7) q
+unfolding replicate
+shows_empty q =
+  ( (refl, (λ c. omega (ap length (column_empty 7 c))))
+  , (λ i. zero-test_bit i
+      ∙ sym (ap (λ (pile : Column). is_disc_of q (get_elem? pile (i % 7))) (column_empty 7 (i / 7)) ∙ no_disc q))
+  , (λ i. zero-test_bit i ∙ grind only (ap length (column_empty 7 (i / 7))))
+  )
+
+-- After a drop into a column with room: the other player is to move, their discs are `cur ^ mask`,
+-- and `mask` has one more bit, that of the cell where the disc landed.
+pub shows_drop : (cur mask : ℕ) (board : Board) (q : Player) (c : ℕ) → Shows cur mask board q → c < 7
+    → length (column board c) < 6
+    → Shows (bit_xor cur mask) (bit_or mask (2 ^ (c * 7 + length (column board c)))) (play board c q) (other q)
+shows_drop cur mask board q c shows inside room =
+  let fits = shows.0 in
+  let pile = column board c in
+  let h = length pile in
+  let on_board : c < length board = omega fits.0 in
+  let played = column_played board c q on_board in
+  let theirs = stones_other cur mask board q shows.1 shows.2 in
+  ( ( length-set board c (pile ++ [ q ]) ∙ fits.0
+    , (λ k. elim (same_or_not k c) [
+        | inl same ↦ grind only (same, played, length-append pile [ q ], room)
+        | inr differ ↦ grind only (column_kept board c k q (λ is_k. differ (sym is_k)), fits.1 k)
+      ])
+    )
+  , (λ i.
+      let k = i / 7 in
+      let r = i % 7 in
+      elim (same_or_not k c) [
+        | inl same ↦
+          let cases : (r < h) ⊎ (r ≡ h) ⊎ (h < r) = omega in
+          elim cases [
+            | inl lower ↦ grind only (theirs i, same, played, at_front pile [ q ] r lower)
+            | inr upper ↦ elim upper [
+                | inl top ↦
+                  let before : get_elem? pile r ≡ none = get_elem?-eq-none pile (omega top) in
+                  grind only (theirs i, same, top, played, at_end pile q, before, no_disc (other q), other_disc q q,
+                    no_disc q)
+                | inr over ↦
+                  let before : get_elem? pile r ≡ none = get_elem?-eq-none pile (omega over) in
+                  let after : get_elem? (pile ++ [ q ]) r ≡ none =
+                    get_elem?-eq-none (pile ++ [ q ]) (omega (length-append pile [ q ], over)) in
+                  grind only (theirs i, same, played, before, after)
+              ]
+          ]
+        | inr differ ↦ grind only (theirs i, column_kept board c k q (λ is_k. differ (sym is_k)))
+      ])
+  , (λ i.
+      let k = i / 7 in
+      let r = i % 7 in
+      let joined = test_bit-bit_or mask (2 ^ (c * 7 + h)) i in
+      let one = test_bit-two-pow (c * 7 + h) i in
+      elim (same_or_not k c) [
+        | inl same ↦ grind only (joined, one, shows.2 i, same, played, length-append pile [ q ], room)
+        | inr differ ↦ grind only (joined, one, shows.2 i, differ, column_kept board c k q (λ is_k. differ (sym is_k)), room)
+      ])
+  )
+
+-- THE CODE'S DROP, AS ONE FUNCTION OF THE WORD
+
+-- What the code's `drop_cell` computes.
+abbrev pub cell_of : ℕ → ℕ → ℕ
+cell_of mask c = bit_and (mask + 2 ^ (c * 7)) (63 * 2 ^ (c * 7))
+

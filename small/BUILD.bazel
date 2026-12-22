@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# Plain minimax on the empty 4×4 board, built with proofs. `main`'s contract says that the exit
+# status is the game's result as the rules in //spec define it.
+rattle_binary(
+    name = "small",
+    o3 = True,
+    deps = [
+        "//spec:connect_four",
+        "@rattle//library/std",
+    ],
+)

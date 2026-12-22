@@ -1,0 +1,126 @@
+-- Checked examples of the rules in specs/Lib.antt. Each line `name : claim` with `name = refl` is
+-- accepted only if the two sides of `≡` compute to the same thing, so these are tests that the
+-- proof checker runs. They are no part of the rules: they are here to catch a slip in them, and to
+-- show a reader what each definition does. x is a disc of `first`, o one of `second`.
+
+from Rattle.connect_four.specs use
+    Board, draw, empty_cells, first, game_outcome, has_four, legal, loss, outcome, second, status, win
+from native.List use replicate
+from std.Bool use false, true
+from std.List use [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- FOUR IN A ROW, each of the four ways. A board lists its columns from the left, and a column its
+-- discs from the bottom.
+
+--  x x x x
+abbrev level : Board
+level = [ first ] ∷ [ first ] ∷ [ first ] ∷ [ first ] ∷ []
+
+level_first : has_four 4 level first ≡ true
+level_first = refl
+
+level_second : has_four 4 level second ≡ false
+level_second = refl
+
+--  . x .
+--  . x .
+--  . x .
+--  . x .
+--  . o .
+abbrev upright : Board
+upright = [] ∷ (second ∷ first ∷ first ∷ first ∷ first ∷ []) ∷ [] ∷ []
+
+upright_first : has_four 5 upright first ≡ true
+upright_first = refl
+
+upright_second : has_four 5 upright second ≡ false
+upright_second = refl
+
+--  . . . x
+--  . . x o
+--  . x o o
+--  x o o o
+abbrev rising : Board
+rising = [ first ] ∷ (second ∷ first ∷ []) ∷ (second ∷ second ∷ first ∷ []) ∷ (second ∷ second ∷ second ∷ first ∷ []) ∷ []
+
+rising_first : has_four 4 rising first ≡ true
+rising_first = refl
+
+rising_second : has_four 4 rising second ≡ false
+rising_second = refl
+
+--  x . . .
+--  o x . .
+--  o o x .
+--  o o o x
+abbrev falling : Board
+falling = (second ∷ second ∷ second ∷ first ∷ []) ∷ (second ∷ second ∷ first ∷ []) ∷ (second ∷ first ∷ []) ∷ [ first ] ∷ []
+
+falling_first : has_four 4 falling first ≡ true
+falling_first = refl
+
+falling_second : has_four 4 falling second ≡ false
+falling_second = refl
+
+-- Three in a row is not four, and a gap breaks a line.
+--  . . . . o
+--  . . . . o
+--  x x x . o
+abbrev three : Board
+three = [ first ] ∷ [ first ] ∷ [ first ] ∷ [] ∷ (second ∷ second ∷ second ∷ []) ∷ []
+
+three_first : has_four 4 three first ≡ false
+three_first = refl
+
+three_second : has_four 4 three second ≡ false
+three_second = refl
+
+-- A DROP, on that board: five columns, and with a height of 4 it has 14 empty cells.
+three_cells : empty_cells 4 three ≡ 14
+three_cells = refl
+
+-- The last column has room if the height is 4, and none if it is 3. There is no column 5.
+room : legal 4 three 4 ≡ true
+room = refl
+
+full : legal 3 three 4 ≡ false
+full = refl
+
+off_board : legal 4 three 5 ≡ false
+off_board = refl
+
+-- THE OUTCOME, on boards one row high, where a line can only be level.
+
+--  x x x .
+abbrev row : Board
+row = [ first ] ∷ [ first ] ∷ [ first ] ∷ [] ∷ []
+
+-- `first` to move wins by filling the row.
+row_first : outcome 1 row first ≡ win
+row_first = refl
+
+-- `second` to move fills the last cell, and the full board is a draw.
+row_second : outcome 1 row second ≡ draw
+row_second = refl
+
+--  . x x x .
+abbrev open_row : Board
+open_row = [] ∷ [ first ] ∷ [ first ] ∷ [ first ] ∷ [] ∷ []
+
+-- `second` to move can block one end only, so `second` loses.
+open_second : outcome 1 open_row second ≡ loss
+open_second = refl
+
+-- The player who moved last already has four: the player to move has lost, with moves left or not.
+over : outcome 4 level second ≡ loss
+over = refl
+
+-- THE GAME on boards too small for any line of four: a draw, which is exit status 1.
+tiny : game_outcome 2 2 ≡ draw
+unfolding replicate
+tiny = refl
+
+tiny_status : status (game_outcome 3 2) ≡ 1
+unfolding replicate
+tiny_status = refl

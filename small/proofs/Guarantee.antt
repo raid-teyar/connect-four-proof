@@ -1,0 +1,22 @@
+-- What the verdict claims about the whole program, stated once in full. This file is refused if
+-- `main` loses its `#[total]` or its clause, or gains a way to panic or to do IO.
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+
+from Rattle.connect_four.specs use game_outcome, status
+from Rattle.small.contracts use main-guarantee
+from RattleGuarantees.Guarantee use NoIo, usual_assumptions
+from std.Bool use false
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+-- The program does no IO, never panics, ends, and exits with the status of the 4×4 game's outcome.
+its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. record {
+  always = NoIo;
+  ensures = λ exit _. exit ≡ status (game_outcome 4 4);
+  may_panic = false;
+  total = some usual_assumptions;
+  detaches = false;
+  limit = none;
+}
+its_claim = refl

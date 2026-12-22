@@ -1,0 +1,3 @@
+//! This crate has no code. `specs/Lib.antt` has the facts behind the shortcuts that the 7×6 search
+//! takes before it searches a position: a drop that wins now, two threats, the forced block, the
+//! cell under the other player's winning cell, and the last two cells.

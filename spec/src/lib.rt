@@ -1,0 +1,1 @@
+//! This crate holds only the rules of Connect Four, in `specs/Lib.antt`. It has no code.

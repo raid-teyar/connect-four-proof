@@ -1,0 +1,180 @@
+-- Facts about the rules, and about how the program's sixteen bytes show a board. None of them is
+-- about the program's code: `Lib.antt` uses them to answer the goals that the code leaves.
+
+from Prim.Native.Nat use suc, zero
+from Rattle.connect_four.specs use
+    Board, Column, Outcome, Player, best_drop, better, column, draw, empty, empty_cells, first, for_other, has_four,
+    is_disc_of, legal, loss, other, outcome_with, play, second, status, win
+from Rattle.core.specs.Lemmas.Lists use at_replicate
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_end, at_front, at_set_other, at_set_same, same_or_not
+from Rattle.small.specs use IsPlayer, Shows, code, player_of
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, refl, true, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌,
+    ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use
+    get_elem?, get_elem?-eq-none, get_or, get_or-set-ne, get_or-set_same, length-append, length-set, replicate, set
+from std.Path use ap, subst, sym, ◌∙◌
+
+-- THE RULES
+
+-- A player whose opponent has four in a row has lost, however many cells are empty.
+pub lost : (n h : ℕ) (board : Board) (p : Player) → has_four h board (other p) ≡ true → outcome_with n h board p ≡ loss
+lost zero h board p four = ap (λ (b : Bool). cond b loss draw) four
+lost (suc n) h board p four =
+  ap (λ (b : Bool). cond b loss (best_drop h board (λ c. for_other (outcome_with n h (play board c p) (other p))) (length board))) four
+
+-- Otherwise, with an empty cell, the outcome is that of the best drop.
+pub outcome_step : (n h : ℕ) (board : Board) (p : Player) → has_four h board (other p) ≡ false
+    → outcome_with (suc n) h board p ≡ best_drop h board (λ c. for_other (outcome_with n h (play board c p) (other p))) (length board)
+outcome_step n h board p none =
+  ap (λ (b : Bool). cond b loss (best_drop h board (λ c. for_other (outcome_with n h (play board c p) (other p))) (length board))) none
+
+-- `best_drop` for one more column, with the count written as the code has it.
+pub best_drop_next : (h : ℕ) (board : Board) (after : ℕ → Outcome) (c : ℕ)
+    → best_drop h board after (c + 1) ≡ cond (legal h board c) (better (after c) (best_drop h board after c)) (best_drop h board after c)
+best_drop_next h board after c = let next : c + 1 ≡ suc c = omega in ap (λ n. best_drop h board after n) next
+
+-- A drop into a column with room takes one empty cell.
+pub empty_cells_play : (h : ℕ) (board : Board) (c : ℕ) (p : Player) → c < length board → length (column board c) < h
+    → empty_cells h (play board c p) + 1 ≡ empty_cells h board
+empty_cells_play h [] c p inside room = absurd omega
+empty_cells_play h (pile ∷ rest) zero p inside room = omega (length-append pile [ p ])
+empty_cells_play h (pile ∷ rest) (suc c) p inside room = let below = empty_cells_play h rest c p omega room in omega
+
+-- The piles after a drop into column `c`.
+pub column_played : (board : Board) (c : ℕ) (p : Player) → c < length board → column (play board c p) c ≡ column board c ++ [ p ]
+column_played board c p inside = get_or-set_same board c (column board c ++ [ p ]) [] inside
+
+pub column_kept : (board : Board) (c k : ℕ) (p : Player) → c ≢ k → column (play board c p) k ≡ column board k
+column_kept board c k p differ = get_or-set-ne board c k (column board c ++ [ p ]) [] differ
+
+-- A column of the empty board has no disc.
+pub column_empty : (width c : ℕ) → column (empty width) c ≡ []
+unfolding replicate
+column_empty zero c = refl
+column_empty (suc width) zero = refl
+column_empty (suc width) (suc c) = column_empty width c
+
+-- OUTCOMES AS NUMBERS
+
+pub status_bound : (o : Outcome) → status o ≤ 2
+status_bound loss = omega
+status_bound draw = omega
+status_bound win = omega
+
+pub status_for_other : (o : Outcome) → status (for_other o) ≡ 2 - status o
+status_for_other loss = refl
+status_for_other draw = refl
+status_for_other win = refl
+
+-- The better of two outcomes is the one with the larger number.
+pub better_first : (a b : Outcome) → status b < status a → status (better a b) ≡ status a
+better_first loss loss lt = absurd omega
+better_first loss draw lt = absurd omega
+better_first loss win lt = absurd omega
+better_first draw loss lt = refl
+better_first draw draw lt = absurd omega
+better_first draw win lt = absurd omega
+better_first win b lt = refl
+
+pub better_second : (a b : Outcome) → status a ≤ status b → status (better a b) ≡ status b
+better_second loss b le = refl
+better_second draw loss le = absurd omega
+better_second draw draw le = refl
+better_second draw win le = refl
+better_second win loss le = absurd omega
+better_second win draw le = absurd omega
+better_second win win le = refl
+
+-- THE BYTES
+
+-- The other player's byte.
+pub other_player : (player : ℕ) → IsPlayer player → player_of (3 - player) ≡ other (player_of player)
+other_player player (inl one) = subst (λ n. player_of (3 - n) ≡ other (player_of n)) (sym one) refl
+other_player player (inr two) = subst (λ n. player_of (3 - n) ≡ other (player_of n)) (sym two) refl
+
+pub other_is_player : (player : ℕ) → IsPlayer player → IsPlayer (3 - player)
+other_is_player player (inl one) = inr omega
+other_is_player player (inr two) = inl omega
+
+-- A player's byte is the byte of a cell with that player's disc.
+pub code_player : (player : ℕ) → IsPlayer player → code (Some (player_of player)) ≡ player
+code_player player (inl one) = subst (λ n. code (Some (player_of n)) ≡ n) (sym one) refl
+code_player player (inr two) = subst (λ n. code (Some (player_of n)) ≡ n) (sym two) refl
+
+-- Comparing a cell's byte with a player's byte tests whose disc the cell holds.
+pub code_test : (cell : Option Player) (player : ℕ) → IsPlayer player → eqb (code cell) player ≡ is_disc_of (player_of player) cell
+code_test None player (inl one) = subst (λ n. eqb 0 n ≡ is_disc_of (player_of n) None) (sym one) refl
+code_test None player (inr two) = subst (λ n. eqb 0 n ≡ is_disc_of (player_of n) None) (sym two) refl
+code_test (Some first) player (inl one) = subst (λ n. eqb 1 n ≡ is_disc_of (player_of n) (Some first)) (sym one) refl
+code_test (Some first) player (inr two) = subst (λ n. eqb 1 n ≡ is_disc_of (player_of n) (Some first)) (sym two) refl
+code_test (Some second) player (inl one) = subst (λ n. eqb 2 n ≡ is_disc_of (player_of n) (Some second)) (sym one) refl
+code_test (Some second) player (inr two) = subst (λ n. eqb 2 n ≡ is_disc_of (player_of n) (Some second)) (sym two) refl
+
+-- A cell's byte is 0 exactly above its column's pile.
+pub none_above : (pile : Column) (r : ℕ) → code (get_elem? pile r) ≡ 0 → length pile ≤ r
+none_above [] r none = omega
+none_above (first ∷ rest) zero none = absurd omega
+none_above (second ∷ rest) zero none = absurd omega
+none_above (disc ∷ rest) (suc r) none = let below = none_above rest r none in omega
+
+pub disc_below : (pile : Column) (r : ℕ) → code (get_elem? pile r) ≢ 0 → r < length pile
+disc_below [] r some = absurd (some refl)
+disc_below (disc ∷ rest) zero some = omega
+disc_below (disc ∷ rest) (suc r) some = let below = disc_below rest r some in omega
+
+-- After a drop into a column with room, the bytes with that one cell written show the new board.
+pub shows_play : (cells : List ℕ) (board : Board) (c player : ℕ) → Shows cells board → IsPlayer player → c < 4
+    → length (column board c) < 4
+    → Shows (set cells (c * 4 + length (column board c)) player) (play board c (player_of player))
+shows_play cells board c player shows is inside room =
+  let p = player_of player in
+  let pile = column board c in
+  let on_board : c < length board = omega shows.1 in
+  let played = column_played board c p on_board in
+  ( length-set cells (c * 4 + length pile) player ∙ shows.0
+  , length-set board c (pile ++ [ p ]) ∙ shows.1
+  , (λ k inside_k. elim (same_or_not k c) [
+      | inl same ↦ grind only (same, played, length-append pile [ p ], room)
+      | inr differ ↦ grind only (column_kept board c k p (λ is_k. differ (sym is_k)), shows.2 k inside_k)
+    ])
+  , (λ k r inside_k inside_r. elim (same_or_not k c) [
+      | inl same ↦
+        let cases : (r < length pile) ⊎ (length pile ≤ r) = omega in
+        elim cases [
+          | inl lower ↦
+            grind only (same, played, at_front pile [ p ] r lower, shows.3 c r inside inside_r,
+              at_set_other cells (c * 4 + length pile) (c * 4 + r) player omega)
+          | inr upper ↦
+            let cases2 : (r ≡ length pile) ⊎ (length pile < r) = omega in
+            elim cases2 [
+              | inl top ↦
+                grind only (same, top, played, at_end pile p, code_player player is,
+                  at_set_same cells (c * 4 + length pile) player (omega shows.0))
+              | inr over ↦
+                let past : length pile ≤ r = omega in
+                let past_new : length (pile ++ [ p ]) ≤ r = omega (length-append pile [ p ]) in
+                grind only (same, played, shows.3 c r inside inside_r, get_elem?-eq-none pile past,
+                  get_elem?-eq-none (pile ++ [ p ]) past_new,
+                  at_set_other cells (c * 4 + length pile) (c * 4 + r) player omega)
+            ]
+        ]
+      | inr differ ↦
+        grind only (column_kept board c k p (λ is_k. differ (sym is_k)), shows.3 k r inside_k inside_r,
+          at_set_other cells (c * 4 + length pile) (k * 4 + r) player omega)
+    ])
+  )
+
+-- Sixteen zero bytes show the empty board, which has sixteen empty cells.
+pub shows_empty : Shows (replicate 16 0) (empty 4)
+unfolding replicate
+shows_empty =
+  ( refl
+  , refl
+  , (λ c inside. omega (ap length (column_empty 4 c)))
+  , (λ c r inside_c inside_r. at_replicate 16 (c * 4 + r) 0 omega ∙ ap (λ (pile : Column). Some (code (get_elem? pile r))) (sym (column_empty 4 c)))
+  )
+
+pub empty_cells_empty : empty_cells 4 (empty 4) ≡ 16
+unfolding replicate
+empty_cells_empty = refl

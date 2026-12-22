@@ -1,0 +1,53 @@
+-- What each loop keeps true, and the numbers that show that each loop and `solve` end.
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from Rattle.small.crate.given use four_in_column-given, has_four-given, height-given, solve-given
+use Rattle.connect_four.specs as rules
+from Rattle.small.specs use Shows, player_of
+from RattleGenerated.Prelude use
+    Bool, List, length, min, ℕ, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from RattleOwnership.References use RefValue
+
+-- So far, the lines of the cells below row `r` of this column are searched.
+abbrev pub four_in_column {𝓁} : four_in_column-given {𝓁, _}
+four_in_column = record {
+  loop-r = λ now. (now.r ≤ 4)
+    × ((board : rules.Board) → Shows now.cells.now board
+      → now.found ≡ rules.some_below now.r (λ r. rules.four_at board (player_of now.player) now.c r));
+  loop-r-measure = λ now. 4 - now.r;
+}
+
+-- So far, the lines of the cells in the columns left of `c` are searched.
+abbrev pub has_four {𝓁} : has_four-given {𝓁, _}
+has_four = record {
+  loop-c = λ now. (now.c ≤ 4)
+    × ((board : rules.Board) → Shows now.cells.now board
+      → now.found ≡ rules.some_below now.c (λ c. rules.some_below 4 (λ r. rules.four_at board (player_of now.player) c r)));
+  loop-c-measure = λ now. 4 - now.c;
+}
+
+-- So far, the discs below row `r` are counted.
+abbrev pub height {𝓁} : height-given {𝓁, _}
+height = record {
+  loop-r = λ now. (now.r ≤ 4) × (now.discs ≤ now.r)
+    × ((board : rules.Board) → Shows now.cells.now board → now.discs ≡ min now.r (length (rules.column board now.c)));
+  loop-r-measure = λ now. 4 - now.r;
+}
+
+-- So far, `best` is the best result of a legal drop into a column left of `c`.
+abbrev pub solve {𝓁} : solve-given {𝓁, _}
+solve = record {
+  loop-c = λ now. (now.c ≤ 4) × (now.best ≤ 2)
+    × ((board : rules.Board) → Shows now.cells.now board → now.empty ≡ rules.empty_cells 4 board
+      → now.best ≡ rules.status (rules.best_drop 4 board
+          (λ c. rules.for_other (rules.outcome_with (now.empty - 1) 4 (rules.play board c (player_of now.player)) (rules.other (player_of now.player))))
+          now.c));
+  loop-c-measure = λ now. 4 - now.c;
+}
+
+-- A call of `solve` is for a board with one empty cell fewer, so the calls are at most 16 deep.
+abbrev pub solve-size : RefValue (List ℕ) → ℕ → ℕ → ℕ
+solve-size cells player empty = empty

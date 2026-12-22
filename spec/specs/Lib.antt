@@ -1,0 +1,153 @@
+-- The rules of Connect Four, for a board of any width and height.
+--
+-- This file is the whole definition that the project's theorems rest on. It has four parts: the
+-- board, a drop, four in a row, and the outcome of a position when both players play as well as
+-- they can. spec/README.md goes through it line by line, for readers who know the game and not
+-- this language. How to read it: `f x y` applies `f` to `x` and `y`; a definition is a list of
+-- cases, tried by the shape of its arguments; `cond test a b` is `a` if the test holds, else `b`.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌
+from native.Bool use ltb
+from native.List use get_elem?, get_or, length, replicate, set
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+
+-- THE BOARD
+
+-- The two players. `first` makes the first move of a game.
+pub data Player : Type 0 where
+  first : Player
+  second : Player
+
+abbrev pub other : Player → Player
+other first = second
+other second = first
+
+-- A column is the pile of discs in it, the lowest disc first.
+abbrev pub Column : Type 0
+Column = List Player
+
+-- A board is its columns, from left to right. Its width is the number of columns.
+abbrev pub Board : Type 0
+Board = List Column
+
+-- The board with `width` columns and no disc.
+abbrev pub empty : ℕ → Board
+empty width = replicate width []
+
+-- Column number `c` of a board. Columns are numbered from 0, at the left.
+abbrev pub column : Board → ℕ → Column
+column board c = get_or board c []
+
+-- A DROP
+
+-- A player may drop a disc into any column of the board that holds fewer than `height` discs.
+abbrev pub legal : ℕ → Board → ℕ → Bool
+legal height board c = ltb c (length board) && ltb (length (column board c)) height
+
+-- The disc lands on top of that column's pile. The rest of the board stays as it is.
+abbrev pub play : Board → ℕ → Player → Board
+play board c player = set board c (column board c ++ [ player ])
+
+-- FOUR IN A ROW
+
+-- Is this cell's content a disc of `player`? `none` is a cell with no disc.
+abbrev pub is_disc_of : Player → Option Player → Bool
+is_disc_of first (some first) = true
+is_disc_of second (some second) = true
+is_disc_of first (some second) = false
+is_disc_of second (some first) = false
+is_disc_of player none = false
+
+-- Does the cell in column `c`, row `r` hold a disc of `player`? Rows are numbered from 0, at the
+-- bottom. A cell above a column's pile, or off the board, holds nothing.
+abbrev pub holds : Board → Player → ℕ → ℕ → Bool
+holds board player c r = is_disc_of player (get_elem? (column board c) r)
+
+-- Does `player` have four discs in one of the four lines that are named after the cell in column
+-- `c`, row `r`? Each line is four cells; the first three lines start at that cell.
+abbrev pub four_at : Board → Player → ℕ → ℕ → Bool
+four_at board player c r =
+  -- side by side, going right
+  (holds board player c r && holds board player (c + 1) r && holds board player (c + 2) r && holds board player (c + 3) r)
+  -- one on top of the other, going up
+  || (holds board player c r && holds board player c (r + 1) && holds board player c (r + 2) && holds board player c (r + 3))
+  -- on a diagonal, going up and to the right
+  || (holds board player c r && holds board player (c + 1) (r + 1) && holds board player (c + 2) (r + 2) && holds board player (c + 3) (r + 3))
+  -- on the other diagonal: from three columns to the right, going up and to the left
+  || (holds board player (c + 3) r && holds board player (c + 2) (r + 1) && holds board player (c + 1) (r + 2) && holds board player c (r + 3))
+
+-- Does `test` hold for some number below `n`?
+abbrev pub some_below : ℕ → (ℕ → Bool) → Bool
+some_below zero test = false
+some_below (suc n) test = test n || some_below n test
+
+-- Does `player` have four in a row anywhere? Every line of four cells on the board is one of the
+-- four lines of some cell of the board.
+abbrev pub has_four : ℕ → Board → Player → Bool
+has_four height board player = some_below (length board) (λ c. some_below height (λ r. four_at board player c r))
+
+-- THE OUTCOME OF A POSITION
+
+-- How a game ends for one of the players.
+pub data Outcome : Type 0 where
+  loss : Outcome
+  draw : Outcome
+  win : Outcome
+
+-- An outcome for one player, seen by the other.
+abbrev pub for_other : Outcome → Outcome
+for_other loss = win
+for_other draw = draw
+for_other win = loss
+
+-- The better of two outcomes.
+abbrev pub better : Outcome → Outcome → Outcome
+better loss outcome = outcome
+better draw loss = draw
+better draw draw = draw
+better draw win = win
+better win outcome = win
+
+-- The best outcome that the player to move can get by a legal drop into one of the columns 0 to
+-- `columns - 1`, where `after c` is their outcome if they drop into column `c`. With no legal drop
+-- to choose from, this says `loss`. `outcome` below never asks that of a board with an empty cell.
+abbrev pub best_drop : ℕ → Board → (ℕ → Outcome) → ℕ → Outcome
+best_drop height board after zero = loss
+best_drop height board after (suc c) =
+  cond (legal height board c) (better (after c) (best_drop height board after c)) (best_drop height board after c)
+
+-- The outcome for `player`, who is to move, if both players play as well as they can from here on.
+-- `empties` has to be the number of the board's empty cells: `outcome` below sees to that.
+abbrev pub outcome_with : ℕ → ℕ → Board → Player → Outcome
+-- No empty cell: the player who moved last has won if they have four in a row. Otherwise the full
+-- board is a draw.
+outcome_with zero height board player = cond (has_four height board (other player)) loss draw
+-- Some empty cell: again the player who moved last has won if they have four in a row. Otherwise
+-- the player to move picks the legal drop that is best for them. What a drop gives them is what
+-- the position after it gives the other player, who is then to move, seen from their own side.
+outcome_with (suc empties) height board player =
+  cond (has_four height board (other player)) loss
+    (best_drop height board (λ c. for_other (outcome_with empties height (play board c player) (other player))) (length board))
+
+-- The number of empty cells: the room that is left in each column, added up.
+abbrev pub empty_cells : ℕ → Board → ℕ
+empty_cells height [] = 0
+empty_cells height (pile ∷ rest) = (height - length pile) + empty_cells height rest
+
+-- The outcome of a position for the player who is to move.
+abbrev pub outcome : ℕ → Board → Player → Outcome
+outcome height board player = outcome_with (empty_cells height board) height board player
+
+-- THE GAME
+
+-- The outcome of Connect Four on a board of this width and height, for the player who moves first.
+abbrev pub game_outcome : ℕ → ℕ → Outcome
+game_outcome width height = outcome height (empty width) first
+
+-- An outcome as a program's exit status.
+abbrev pub status : Outcome → ℕ
+status loss = 0
+status draw = 1
+status win = 2

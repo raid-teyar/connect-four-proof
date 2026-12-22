@@ -1,0 +1,14 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# How two 64-bit words stand for a 7×6 board (seven bits a column, the top one spare), and the
+# facts about them that the search programs on bitboards need. Nothing here is trusted: the
+# definitions are the proofs' vocabulary, and every other line is a lemma that the proof checker
+# has read.
+rattle_library(
+    name = "connect_four_bits7",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//facts:connect_four_facts",
+        "//spec:connect_four",
+    ],
+)

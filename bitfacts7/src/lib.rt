@@ -1,0 +1,2 @@
+//! How two words stand for a 7×6 Connect Four board, and lemmas about them. The crate has no
+//! code: see `specs/Lib.antt`.

@@ -1,0 +1,2 @@
+//! This crate has no code. `specs/Lib.antt` says what the entries of the transposition table mean
+//! on the 7×6 board, and has the facts about them that the search programs need.

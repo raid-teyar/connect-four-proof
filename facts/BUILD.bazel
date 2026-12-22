@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Facts that follow from the rules in //spec, proved once and used by every search program here.
+# Nothing in this crate is trusted: each line is a lemma that the proof checker has read.
+rattle_library(
+    name = "connect_four_facts",
+    visibility = ["//visibility:public"],
+    deps = ["//spec:connect_four"],
+)
